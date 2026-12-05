@@ -5,10 +5,21 @@ import { DEFAULT_LOCALE, Locale, outputLanguageInstruction, isLocale } from '@/l
 import { getLLMProvider, Message } from '@/lib/llm';
 import { formatGraphConnectionsBlock } from '../../../lib/contextAssembly';
 import { findHistoryGraphConnections } from '../../../lib/graph/queries';
+import { isUuid, loadSessionPrompt, rememberSessionTurn } from '@/lib/visitorSession';
 
 export async function POST(req: Request) {
   try {
-    const { title, artist, question, context, mode, locale: rawLocale, recentHistory } = await req.json();
+    const {
+      title,
+      artist,
+      question,
+      context,
+      mode,
+      locale: rawLocale,
+      recentHistory,
+      sessionId: rawSessionId,
+      userId: rawUserId
+    } = await req.json();
     const deepDive = mode === 'deep_dive';
     const locale: Locale =
       typeof rawLocale === 'string' && isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
@@ -40,6 +51,12 @@ export async function POST(req: Request) {
       }
     }
 
+    const sessionId = typeof rawSessionId === 'string' ? rawSessionId : '';
+    const userId = typeof rawUserId === 'string' ? rawUserId : '';
+    // Same-visit context. Missing D1 or an expired id leaves the prompt as it was.
+    const sessionBlock =
+      isUuid(sessionId) && isUuid(userId) ? await loadSessionPrompt(sessionId, userId) : '';
+
     // The answer is spoken aloud straight after the guide, so it must sound like
     // the same curator: plain prose, no markdown, no JSON wrapper.
     const excerpt = typeof context === 'string' ? context.slice(0, 1200) : '';
@@ -53,7 +70,7 @@ export async function POST(req: Request) {
 鑑賞者から作品「${title}」${artist ? `（${artist}）` : ''}について質問を受けました。
 
 質問: ${question.trim()}
-${excerpt ? `\nこれまでの解説（参考）:\n${excerpt}\n` : ''}${graphContext ? `\n${graphContext}\n※鑑賞者が最近見た作品とのつながりが話題に合う場合は、自然に一文触れてください。\n` : ''}
+${excerpt ? `\nこれまでの解説（参考）:\n${excerpt}\n` : ''}${sessionBlock ? `\n${sessionBlock}\n` : ''}${graphContext ? `\n${graphContext}\n※鑑賞者が最近見た作品とのつながりが話題に合う場合は、自然に一文触れてください。\n` : ''}
 【回答の条件】
 ${conditions}
 - 見出し・箇条書き・マークダウン記号・絵文字は使わないでください。
@@ -73,6 +90,17 @@ ${conditions}
       } catch {
         // Missing Supabase configuration must not turn a successful answer into 500.
         console.warn('Past question service client unavailable');
+      }
+      // Same rule as the shared archive: only a real question is kept for this visit.
+      if (isUuid(sessionId) && isUuid(userId)) {
+        await rememberSessionTurn({
+          sessionId,
+          profileId: userId,
+          title,
+          artist: typeof artist === 'string' ? artist : '',
+          question: question.trim(),
+          answer: answer.trim()
+        });
       }
     }
 

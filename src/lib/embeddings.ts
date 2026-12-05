@@ -28,6 +28,10 @@ export const PROFILE_EMBEDDING_COLUMN = usingNvidia
   ? 'preference_embedding_nv'
   : 'preference_embedding';
 export const MATCH_FUNCTION = usingNvidia ? 'match_artworks_nv' : 'match_artworks';
+/** Recorded next to an interest vector so a later provider switch is not blended in. */
+export const ACTIVE_EMBEDDING_MODEL = usingNvidia
+  ? NVIDIA_EMBEDDING_MODEL
+  : WORKERS_AI_EMBEDDING_MODEL;
 
 // Cosine scores from the NVIDIA model sit lower than bge-m3's, so the cut-off
 // has to move with the provider.

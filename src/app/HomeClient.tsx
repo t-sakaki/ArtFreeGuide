@@ -2,6 +2,12 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { ensureAnonymousUser } from '@/lib/user';
+import {
+  ensureVisitSession,
+  recordSessionView,
+  rememberConversation
+} from '@/lib/visitorSessionClient';
+import VisitorPreface from '@/components/VisitorPreface';
 import ArtworkStage from '@/components/ArtworkStage';
 import ResilientArtworkImage from '@/components/ResilientArtworkImage';
 import ArtworkPlaque from '@/components/ArtworkPlaque';
@@ -750,6 +756,9 @@ export default function HomeClient({
 
   // Anonymous user + catalogue-based recommendations
   const [userId, setUserId] = useState<string | null>(null);
+  /** This tab's visit. Server-side rows expire 24 hours after the id is issued. */
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [memoryPreface, setMemoryPreface] = useState<string | null>(null);
   const {
     similarArtworks,
     basis: recommendationBasis,
@@ -914,6 +923,43 @@ export default function HomeClient({
   useEffect(() => {
     ensureAnonymousUser().then(setUserId);
   }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    ensureVisitSession(userId).then(id => {
+      if (!cancelled) setSessionId(id);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!sessionId || !userId || !responseShort || !canonicalArtwork.trim()) return;
+    recordSessionView(sessionId, userId, canonicalArtwork, canonicalArtist);
+  }, [sessionId, userId, responseShort, canonicalArtwork, canonicalArtist]);
+
+  useEffect(() => {
+    if (!userId) {
+      setMemoryPreface(null);
+      return;
+    }
+    let cancelled = false;
+    const params = new URLSearchParams({ userId, locale });
+    fetch(`/api/memory?${params}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (cancelled) return;
+        setMemoryPreface(typeof data?.preface === 'string' ? data.preface : null);
+      })
+      .catch(() => {
+        if (!cancelled) setMemoryPreface(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, locale, canonicalArtwork]);
 
   // Keep the ambient pad under the narration while speech is playing
   useEffect(() => {
@@ -2792,7 +2838,9 @@ export default function HomeClient({
           question: `この作品について、ガイドブックにも載っていないような知られざる裏話や、美術史における深掘りエピソードを聞かせてください。`,
           context: responseStandard || responseShort,
           locale,
-          recentHistory: recentHistoryPayload
+          recentHistory: recentHistoryPayload,
+          sessionId,
+          userId
         })
       });
       const data = await res.json();
@@ -2891,7 +2939,9 @@ export default function HomeClient({
           question: trimmed,
           context: responseStandard || responseShort,
           locale,
-          recentHistory: recentHistoryPayload
+          recentHistory: recentHistoryPayload,
+          sessionId,
+          userId
         })
       });
       const data = await res.json();
@@ -2915,6 +2965,16 @@ export default function HomeClient({
       archiveGuideAddition(addition);
       setExplanationMode('deep');
       updateHistoryEntryByArtwork(canonicalArtwork, canonicalArtist, { deep: updatedDeep });
+      if (userId) {
+        rememberConversation({
+          userId,
+          title: canonicalArtwork,
+          artist: canonicalArtist,
+          question: trimmed,
+          answer,
+          locale
+        });
+      }
 
       // Narrate the answer straight away, from where it was appended.
       const prevLength = speakableSegments.length;
@@ -3288,6 +3348,8 @@ export default function HomeClient({
             </button>
           </div>
         )}
+
+        <VisitorPreface text={memoryPreface} />
 
         {tasteRecommendations.length > 0 && (
           <ForYouShelf
@@ -3938,6 +4000,8 @@ export default function HomeClient({
                 )}
               </div>
             )}
+
+            <VisitorPreface text={memoryPreface} />
 
             {/* Highlights Segment Box */}
             <div className="relative">
