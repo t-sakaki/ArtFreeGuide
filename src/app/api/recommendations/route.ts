@@ -11,13 +11,13 @@ import {
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/lib/i18n';
 import { getGraphRecommendations } from '@/lib/graph/queries';
 import type { GraphRecommendation } from '@/lib/graph/types';
+import { blendRecommendationQuery } from '@/lib/visitorMemory';
+import { loadInterestEmbedding } from '@/lib/visitorMemoryStore';
 
 const MATCH_COUNT = 6;
 const HEARD_LIMIT = 50;
 /** Extra neighbours to fetch, so plays and hearts have something to reorder. */
 const POPULARITY_POOL = 12;
-// Recommendations lean on the artwork the visitor is looking at, nudged by taste.
-const ARTWORK_WEIGHT = 0.6;
 
 interface ArtworkRow {
   id: string;
@@ -150,12 +150,14 @@ export async function POST(req: Request) {
       }
 
       const preference = await preferenceEmbedding(supabase, userId);
-      if (!preference) {
-        return NextResponse.json({ recommendations: [], basis: 'none' });
+      const interest = await loadInterestEmbedding(supabase, userId);
+      const blended = blendRecommendationQuery(null, preference, interest);
+      if (!blended.vector) {
+        return NextResponse.json({ recommendations: [], basis: 'none', memoryApplied: false });
       }
 
       const { data: tasteMatches, error: tasteError } = await supabase.rpc(MATCH_FUNCTION, {
-        query_embedding: preference,
+        query_embedding: blended.vector,
         match_threshold: MATCH_THRESHOLD,
         // Over-fetch: everything already heard is filtered out below.
         match_count: MATCH_COUNT + HEARD_LIMIT + POPULARITY_POOL
@@ -182,7 +184,8 @@ export async function POST(req: Request) {
 
       return NextResponse.json({
         recommendations: await rankByPopularity(supabase, fresh, MATCH_COUNT),
-        basis: 'taste'
+        basis: blended.basis,
+        memoryApplied: blended.memoryApplied
       });
     }
 
@@ -194,6 +197,7 @@ export async function POST(req: Request) {
     let vectorRecommendations: RecommendationCandidate[] = [];
     let resolvedArtworkId: string | undefined = typeof artworkId === 'string' ? artworkId : undefined;
     let basis: 'artwork' | 'blend' | 'graph' | 'none' = 'none';
+    let memoryApplied = false;
 
     if (supabase) {
       try {
@@ -216,11 +220,12 @@ export async function POST(req: Request) {
 
           if (userId) {
             const preference = await preferenceEmbedding(supabase, userId);
-            if (preference && preference.length === queryEmbedding.length) {
-              queryEmbedding = queryEmbedding.map(
-                (value, index) => value * ARTWORK_WEIGHT + preference[index] * (1 - ARTWORK_WEIGHT)
-              );
-              basis = 'blend';
+            const interest = await loadInterestEmbedding(supabase, userId);
+            const blended = blendRecommendationQuery(queryEmbedding, preference, interest);
+            if (blended.vector) {
+              queryEmbedding = blended.vector;
+              basis = blended.basis === 'artwork' ? 'artwork' : 'blend';
+              memoryApplied = blended.memoryApplied;
             }
           }
 
@@ -257,6 +262,7 @@ export async function POST(req: Request) {
       artworkId: resolvedArtworkId,
       recommendations,
       basis,
+      memoryApplied,
       graphSource: graphResult.recommendations.length > 0 ? graphResult.source : undefined,
     });
   } catch (error: any) {
