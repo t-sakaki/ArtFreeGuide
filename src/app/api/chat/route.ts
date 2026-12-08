@@ -155,7 +155,7 @@ function sanitizeGuidePayload(payload: string, locale: Locale): string {
 }
 
 export async function POST(req: Request) {
-  let requestStartedAt = 0;
+  const requestStartedAt = performance.now();
   let cacheStatus: 'hit' | 'miss-generating' | 'miss-error' = 'miss-generating';
   let llmAttempts = 0;
   let title = '';
@@ -167,7 +167,6 @@ export async function POST(req: Request) {
     title = typeof jsonTitle === 'string' ? jsonTitle : '';
     artist = typeof jsonArtist === 'string' ? jsonArtist : '';
     rawLocale = typeof jsonLocale === 'string' ? jsonLocale : undefined;
-    requestStartedAt = performance.now();
 
     // What the visitor disliked about the guide they just heard, so a rewrite
     // answers the complaint instead of rolling the dice again.
@@ -257,7 +256,7 @@ export async function POST(req: Request) {
         console.warn(`Retrying guide generation after JSON parse failure (retry ${attempt + 1}/2) for "${title}"`);
         continue;
       }
-      if (isFullLengthGuide(cleanText) || attempt >= 1) break;
+      if (isFullLengthGuide(cleanText) || (attempt >= 1 && isUsableGuide(cleanText))) break;
       console.warn(`Guide unusable or too short on attempt ${attempt + 1} for "${title}"`);
     }
 
