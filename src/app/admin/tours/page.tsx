@@ -10,6 +10,9 @@ export default function AdminToursPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-2xl font-bold">特集ツアー管理（動的配信）</h1>
             <div className="flex gap-4 text-xs text-teal-400">
+              <Link href="/admin/narration" className="hover:underline">
+                音声TTS管理
+              </Link>
               <Link href="/admin/guides" className="hover:underline">
                 解説修正キュー
               </Link>

@@ -1,0 +1,93 @@
+name: Daily Gemini Free-Tier TTS Upgrade
+
+on:
+  schedule:
+    # Every day at 18:00 UTC (03:00 JST)
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+    inputs:
+      env:
+        description: 'Target narration environment (production or staging)'
+        required: false
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - staging
+      locales:
+        description: 'Comma-separated locales to upgrade'
+        required: false
+        default: 'ja,en'
+      mode:
+        description: 'Guide mode (standard, short, deep)'
+        required: false
+        default: 'standard'
+        type: choice
+        options:
+          - standard
+          - short
+          - deep
+      max_works:
+        description: 'Max candidate works to inspect per locale'
+        required: false
+        default: '5'
+      dry_run:
+        description: 'Run without synthesizing or uploading to R2'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: daily-gemini-tts-upgrade
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade-tts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure ffmpeg is available
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+
+      - name: Run daily Gemini free-tier TTS upgrade
+        env:
+          BASE_URL: ${{ vars.PRODUCTION_BASE_URL || 'https://art-free-guide.taira-sakakibara.workers.dev' }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          GEMINI_API_KEY_FREE: ${{ secrets.GEMINI_API_KEY_FREE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET_ENV: ${{ inputs.env || 'production' }}
+          LOCALES: ${{ inputs.locales || 'ja,en' }}
+          MODE: ${{ inputs.mode || 'standard' }}
+          MAX_WORKS: ${{ inputs.max_works || '5' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          EXTRA_ARGS=""
+          if [ "$DRY_RUN" = "true" ]; then
+            EXTRA_ARGS="--dry-run"
+          fi
+          node scripts/daily_gemini_tts_upgrade.mjs \
+            --env="$TARGET_ENV" \
+            --locales="$LOCALES" \
+            --mode="$MODE" \
+            --max-works="$MAX_WORKS" \
+            $EXTRA_ARGS
