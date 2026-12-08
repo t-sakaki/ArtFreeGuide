@@ -9,9 +9,24 @@ import type { ExplanationMode } from './narrationText';
 
 export type NarrationTier = 0 | 1 | 2 | 3;
 
-export type NarrationUpgradeReason = 'feedback' | 'tour' | 'stale' | 'missing' | 'low-tier';
+export type NarrationUpgradeReason =
+  | 'feedback'
+  | 'tour'
+  | 'stale'
+  | 'missing'
+  | 'low-tier'
+  | 'popular'
+  | 'liked';
 
 export type NarrationCoverageStatus = 'missing' | 'stale' | 'low-tier' | 'ready';
+
+/** Parses a `guide_feedback` row with `kind = 'good'` (supports batched `hearts:N` comments). */
+export function parseGoodFeedbackWeight(comment?: string | null): number {
+  const match = /^hearts:(\d+)/.exec((comment || '').trim());
+  if (!match) return 1;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
 
 /** Known voice IDs mapped to human-friendly names for display in admin UI and history. */
 export const KNOWN_VOICE_NAMES: Record<string, string> = {
@@ -90,6 +105,8 @@ export interface NarrationAdminItem {
   staleVersionCount: number;
   inTour: boolean;
   feedbackCount: number;
+  playCount: number;
+  likeCount: number;
   priorityScore: number;
   upgradeReasons: NarrationUpgradeReason[];
   needsGeminiUpgrade: boolean;
@@ -130,6 +147,8 @@ export function scoreNarrationUpgradePriority(input: {
   isStale: boolean;
   inTour: boolean;
   feedbackCount: number;
+  playCount?: number;
+  likeCount?: number;
 }): {
   priorityScore: number;
   upgradeReasons: NarrationUpgradeReason[];
@@ -138,6 +157,8 @@ export function scoreNarrationUpgradePriority(input: {
 } {
   let score = 0;
   const reasons: NarrationUpgradeReason[] = [];
+  const playCount = Math.max(0, input.playCount ?? 0);
+  const likeCount = Math.max(0, input.likeCount ?? 0);
 
   if (input.feedbackCount > 0) {
     score += 50 + Math.min(20, (input.feedbackCount - 1) * 5);
@@ -150,6 +171,14 @@ export function scoreNarrationUpgradePriority(input: {
   if (input.isStale) {
     score += 30;
     reasons.push('stale');
+  }
+  if (playCount > 0) {
+    score += Math.min(30, Math.round(Math.log2(playCount + 1) * 8));
+    reasons.push('popular');
+  }
+  if (likeCount > 0) {
+    score += Math.min(25, Math.round(Math.log2(likeCount + 1) * 7));
+    reasons.push('liked');
   }
 
   let status: NarrationCoverageStatus;
