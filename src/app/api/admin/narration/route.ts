@@ -1,0 +1,511 @@
+import { NextResponse } from 'next/server';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { denyAdmin } from '@/lib/adminAuth';
+import { sanitizeGuideText } from '@/lib/guideText';
+import { DEFAULT_LOCALE, isLocale, type Locale } from '@/lib/i18n';
+import { canonicalName, catalogueTitle } from '@/lib/names';
+import {
+  buildNarrationAudioUrl,
+  computeContentHash,
+  isExplanationMode,
+  isValidArtworkId,
+  isValidHash,
+  narrationAudioKey,
+  narrationLatestKey,
+  narrationManifestKey,
+  resolveNarrationArtworkId,
+  resolveNarrationEnvironment,
+  type NarrationEnvironment,
+  type NarrationLatestPointer,
+  type NarrationManifest,
+} from '@/lib/narration';
+import {
+  getTtsTier,
+  parseNarrationR2Key,
+  scoreNarrationUpgradePriority,
+  summarizeNarrationItems,
+  type NarrationAdminItem,
+  type NarrationVersionSummary,
+} from '@/lib/narrationAdmin';
+import { composeGuideModeText, type ExplanationMode, type GuideParts } from '@/lib/narrationText';
+import { PLAYLISTS } from '@/lib/playlists';
+
+interface D1Prepared {
+  bind(...values: unknown[]): D1Prepared;
+  all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
+}
+
+interface D1Database {
+  prepare(sql: string): D1Prepared;
+}
+
+interface R2ObjectBody {
+  text(): Promise<string>;
+}
+
+interface R2ListResult {
+  objects: { key: string; size?: number }[];
+  truncated: boolean;
+  cursor?: string;
+}
+
+interface R2Bucket {
+  get(key: string): Promise<R2ObjectBody | null>;
+  head?(key: string): Promise<{ size?: number } | null>;
+  put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  delete(keys: string | string[]): Promise<void>;
+  list(options?: { prefix?: string; cursor?: string; limit?: number }): Promise<R2ListResult>;
+}
+
+interface GuideRow {
+  cache_key: string;
+  title: string;
+  artist: string;
+  payload: string;
+  updated_at?: string;
+}
+
+interface FeedbackRow {
+  title: string;
+  cnt: number;
+}
+
+async function getBindings() {
+  try {
+    const { env } = await getCloudflareContext({ async: true });
+    const e = env as unknown as {
+      DB?: D1Database;
+      AUDIO?: R2Bucket;
+      NARRATION_ENV?: string;
+    };
+    return {
+      db: e.DB ?? null,
+      audio: e.AUDIO ?? null,
+      defaultEnv: resolveNarrationEnvironment(e.NARRATION_ENV ?? process.env.NARRATION_ENV),
+    };
+  } catch {
+    return {
+      db: null,
+      audio: null,
+      defaultEnv: resolveNarrationEnvironment(process.env.NARRATION_ENV),
+    };
+  }
+}
+
+function parseLocaleFromCacheKey(cacheKey: string): Locale {
+  const parts = String(cacheKey || '').split('::');
+  if (parts.length >= 3) {
+    const tail = parts[parts.length - 1];
+    if (isLocale(tail)) return tail;
+  }
+  return DEFAULT_LOCALE;
+}
+
+function parseGuideParts(payload: string, locale: Locale): GuideParts | null {
+  try {
+    const parsed = JSON.parse(payload) as Record<string, unknown>;
+    const short = typeof parsed?.short === 'string' ? sanitizeGuideText(parsed.short, locale) : '';
+    const standard = typeof parsed?.standard === 'string' ? sanitizeGuideText(parsed.standard, locale) : '';
+    const deep = typeof parsed?.deep === 'string' ? sanitizeGuideText(parsed.deep, locale) : '';
+    if (!short && !standard && !deep) return null;
+    return { short, standard, deep };
+  } catch {
+    return null;
+  }
+}
+
+async function listAllR2Keys(bucket: R2Bucket, prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  let guard = 0;
+  do {
+    const res = await bucket.list({ prefix, cursor, limit: 1000 });
+    for (const obj of res.objects ?? []) {
+      keys.push(obj.key);
+    }
+    cursor = res.truncated ? res.cursor : undefined;
+    guard += 1;
+  } while (cursor && guard < 20);
+  return keys;
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
+const TOUR_TITLES = new Set<string>(
+  PLAYLISTS.flatMap(playlist => playlist.items.map(item => canonicalName(catalogueTitle(item.title))))
+);
+
+/**
+ * GET /api/admin/narration
+ * Lists narration coverage across D1 artwork guides and R2 audio tracks,
+ * including coexisting TTS versions and upgrade priority for daily Gemini cron.
+ */
+export async function GET(req: Request) {
+  try {
+    const url = new URL(req.url);
+    const denied = await denyAdmin(req, url.searchParams.get('token'));
+    if (denied) return denied;
+
+    const { db, audio, defaultEnv } = await getBindings();
+    if (!db || !audio) {
+      return NextResponse.json(
+        { error: 'D1 (DB) and R2 (AUDIO) bindings are required' },
+        { status: 503 }
+      );
+    }
+
+    const rawEnv = url.searchParams.get('env')?.trim();
+    const narrationEnv: NarrationEnvironment = rawEnv
+      ? resolveNarrationEnvironment(rawEnv)
+      : defaultEnv;
+    const rawLocale = url.searchParams.get('locale')?.trim() || DEFAULT_LOCALE;
+    const locale: Locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
+    const rawMode = url.searchParams.get('mode')?.trim() || 'standard';
+    if (!isExplanationMode(rawMode)) {
+      return NextResponse.json({ error: 'invalid_mode' }, { status: 400 });
+    }
+    const mode: ExplanationMode = rawMode;
+    const statusFilter = (url.searchParams.get('status') || 'all').trim();
+    const query = (url.searchParams.get('q') || '').trim().toLowerCase();
+    const limitParam = Number.parseInt(url.searchParams.get('limit') || '200', 10);
+    const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(500, limitParam)) : 200;
+
+    // 1. Load guides and negative feedback counts from D1
+    const [guidesRes, feedbackRes, r2Keys] = await Promise.all([
+      db
+        .prepare('SELECT cache_key, title, artist, payload, updated_at FROM artwork_guides ORDER BY updated_at DESC')
+        .all<GuideRow>(),
+      db
+        .prepare("SELECT title, COUNT(*) AS cnt FROM guide_feedback WHERE kind IN ('bad', 'bug') GROUP BY title")
+        .all<FeedbackRow>()
+        .catch(() => ({ results: [] as FeedbackRow[] })),
+      listAllR2Keys(audio, `narration/${narrationEnv}/`),
+    ]);
+
+    const feedbackByTitle = new Map<string, number>();
+    for (const row of feedbackRes.results ?? []) {
+      const key = canonicalName(catalogueTitle(row.title));
+      feedbackByTitle.set(key, (feedbackByTitle.get(key) ?? 0) + Number(row.cnt || 0));
+    }
+
+    // 2. Index R2 keys by artworkId + contentHash for the requested locale/mode
+    const latestKeyBySlot = new Map<string, string>();
+    const manifestKeysBySlot = new Map<string, { voiceConfigHash: string; key: string }[]>();
+    const contentHashesByArtwork = new Map<string, Set<string>>();
+
+    for (const key of r2Keys) {
+      const parsed = parseNarrationR2Key(key);
+      if (!parsed || parsed.locale !== locale || parsed.mode !== mode) continue;
+
+      const slot = `${parsed.artworkId}::${parsed.contentHash}`;
+      if (!contentHashesByArtwork.has(parsed.artworkId)) {
+        contentHashesByArtwork.set(parsed.artworkId, new Set());
+      }
+      contentHashesByArtwork.get(parsed.artworkId)!.add(parsed.contentHash);
+
+      if (parsed.kind === 'latest') {
+        latestKeyBySlot.set(slot, key);
+      } else {
+        const list = manifestKeysBySlot.get(slot) ?? [];
+        list.push({ voiceConfigHash: parsed.voiceConfigHash, key });
+        manifestKeysBySlot.set(slot, list);
+      }
+    }
+
+    // 3. Deduplicate guides per artworkId for the target locale
+    const seenArtwork = new Set<string>();
+    const workEntries: {
+      artworkId: string;
+      title: string;
+      artist: string;
+      canonicalTitle: string;
+      canonicalArtist: string;
+      contentHash: string;
+      inTour: boolean;
+      feedbackCount: number;
+    }[] = [];
+
+    for (const row of guidesRes.results ?? []) {
+      if (parseLocaleFromCacheKey(row.cache_key) !== locale) continue;
+      const parts = parseGuideParts(row.payload, locale);
+      if (!parts) continue;
+      const guideText = composeGuideModeText(parts, mode);
+      if (!guideText.trim()) continue;
+
+      const canonicalTitle = canonicalName(catalogueTitle(row.title));
+      const canonicalArtist = row.artist ? canonicalName(row.artist) : '';
+      const artworkId = resolveNarrationArtworkId(row.title, row.artist || '');
+      if (seenArtwork.has(artworkId)) continue;
+      seenArtwork.add(artworkId);
+
+      const contentHash = computeContentHash(guideText);
+      workEntries.push({
+        artworkId,
+        title: row.title,
+        artist: row.artist || '',
+        canonicalTitle,
+        canonicalArtist,
+        contentHash,
+        inTour: TOUR_TITLES.has(canonicalTitle),
+        feedbackCount: feedbackByTitle.get(canonicalTitle) ?? 0,
+      });
+    }
+
+    // 4. Read latest.json & manifest.json for matched works
+    const items = await mapWithConcurrency(workEntries, 8, async entry => {
+      const slot = `${entry.artworkId}::${entry.contentHash}`;
+      const latestKey = latestKeyBySlot.get(slot);
+      let activeHash = '';
+      if (latestKey) {
+        try {
+          const obj = await audio.get(latestKey);
+          if (obj) {
+            const parsed = JSON.parse(await obj.text()) as NarrationLatestPointer;
+            if (parsed?.voiceConfigHash && isValidHash(parsed.voiceConfigHash)) {
+              activeHash = parsed.voiceConfigHash;
+            }
+          }
+        } catch {
+          activeHash = '';
+        }
+      }
+
+      const manifestEntries = manifestKeysBySlot.get(slot) ?? [];
+      const versions: NarrationVersionSummary[] = [];
+      for (const m of manifestEntries) {
+        try {
+          const obj = await audio.get(m.key);
+          if (!obj) continue;
+          const manifest = JSON.parse(await obj.text()) as NarrationManifest;
+          if (manifest?.version !== 1) continue;
+          const tier = getTtsTier(manifest.provider, manifest.modelId);
+          versions.push({
+            voiceConfigHash: manifest.voiceConfigHash,
+            provider: manifest.provider,
+            modelId: manifest.modelId,
+            voiceId: manifest.voiceId,
+            outputFormat: manifest.outputFormat,
+            tier,
+            durationMs: manifest.durationMs || 0,
+            byteLength: manifest.byteLength || 0,
+            segmentCount: Array.isArray(manifest.segments) ? manifest.segments.length : 0,
+            createdAt: manifest.createdAt || '',
+            audioUrl: buildNarrationAudioUrl({
+              artworkId: entry.artworkId,
+              locale,
+              mode,
+              contentHash: entry.contentHash,
+              voiceConfigHash: manifest.voiceConfigHash,
+            }),
+            isActive: manifest.voiceConfigHash === activeHash,
+          });
+        } catch {
+          // Ignore malformed manifests
+        }
+      }
+
+      versions.sort((a, b) => {
+        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+        if (b.tier !== a.tier) return b.tier - a.tier;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+
+      const activeVersion = versions.find(v => v.isActive) ?? null;
+      const activeTier = activeVersion ? activeVersion.tier : 0;
+
+      const allHashes = contentHashesByArtwork.get(entry.artworkId);
+      let staleVersionCount = 0;
+      if (allHashes) {
+        for (const h of allHashes) {
+          if (h !== entry.contentHash) staleVersionCount += 1;
+        }
+      }
+      const isStale = !activeVersion && staleVersionCount > 0;
+
+      const scored = scoreNarrationUpgradePriority({
+        activeTier,
+        isStale,
+        inTour: entry.inTour,
+        feedbackCount: entry.feedbackCount,
+      });
+
+      const item: NarrationAdminItem = {
+        artworkId: entry.artworkId,
+        title: entry.title,
+        artist: entry.artist,
+        canonicalTitle: entry.canonicalTitle,
+        canonicalArtist: entry.canonicalArtist,
+        locale,
+        mode,
+        contentHash: entry.contentHash,
+        status: scored.status,
+        activeTier,
+        activeVersion,
+        versions,
+        staleVersionCount,
+        inTour: entry.inTour,
+        feedbackCount: entry.feedbackCount,
+        priorityScore: scored.priorityScore,
+        upgradeReasons: scored.upgradeReasons,
+        needsGeminiUpgrade: scored.needsGeminiUpgrade,
+      };
+      return item;
+    });
+
+    items.sort((a, b) => {
+      if (b.priorityScore !== a.priorityScore) return b.priorityScore - a.priorityScore;
+      return a.canonicalTitle.localeCompare(b.canonicalTitle, 'ja');
+    });
+
+    const summary = summarizeNarrationItems(items);
+
+    const filtered = items.filter(item => {
+      if (statusFilter === 'needs_upgrade' && !item.needsGeminiUpgrade) return false;
+      if (statusFilter === 'missing' && item.status !== 'missing') return false;
+      if (statusFilter === 'stale' && item.status !== 'stale') return false;
+      if (statusFilter === 'low-tier' && item.status !== 'low-tier') return false;
+      if (statusFilter === 'ready' && item.status !== 'ready') return false;
+      if (statusFilter === 'multi' && item.versions.length < 2) return false;
+      if (statusFilter === 'feedback' && item.feedbackCount === 0) return false;
+      if (query) {
+        const hay = `${item.title} ${item.canonicalTitle} ${item.artist} ${item.canonicalArtist} ${item.artworkId}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    return NextResponse.json({
+      env: narrationEnv,
+      locale,
+      mode,
+      summary,
+      count: filtered.length,
+      items: filtered.slice(0, limit),
+    });
+  } catch (error: any) {
+    console.error('Admin narration GET Error:', error);
+    return NextResponse.json({ error: error?.message || 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+/**
+ * POST /api/admin/narration
+ * - action: 'promote' — points latest.json to a verified coexisting voiceConfigHash
+ * - action: 'delete_version' — removes a non-active voiceConfigHash from R2
+ */
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json()) as Record<string, unknown>;
+    const denied = await denyAdmin(req, body?.token);
+    if (denied) return denied;
+
+    const { audio, defaultEnv } = await getBindings();
+    if (!audio) {
+      return NextResponse.json({ error: 'R2 (AUDIO) binding is required' }, { status: 503 });
+    }
+
+    const action = typeof body.action === 'string' ? body.action.trim() : '';
+    const narrationEnv =
+      typeof body.env === 'string' && body.env.trim()
+        ? resolveNarrationEnvironment(body.env.trim())
+        : defaultEnv;
+    const artworkId = typeof body.artworkId === 'string' ? body.artworkId.trim().toLowerCase() : '';
+    const rawLocale = typeof body.locale === 'string' ? body.locale.trim() : '';
+    const rawMode = typeof body.mode === 'string' ? body.mode.trim() : '';
+    const contentHash = typeof body.contentHash === 'string' ? body.contentHash.trim().toLowerCase() : '';
+    const voiceConfigHash =
+      typeof body.voiceConfigHash === 'string' ? body.voiceConfigHash.trim().toLowerCase() : '';
+
+    if (!isValidArtworkId(artworkId)) {
+      return NextResponse.json({ error: 'invalid_artwork_id' }, { status: 400 });
+    }
+    if (!isLocale(rawLocale)) {
+      return NextResponse.json({ error: 'invalid_locale' }, { status: 400 });
+    }
+    if (!isExplanationMode(rawMode)) {
+      return NextResponse.json({ error: 'invalid_mode' }, { status: 400 });
+    }
+    if (!isValidHash(contentHash) || !isValidHash(voiceConfigHash)) {
+      return NextResponse.json({ error: 'invalid_hash' }, { status: 400 });
+    }
+
+    const latestKey = narrationLatestKey(narrationEnv, artworkId, rawLocale, rawMode, contentHash);
+    const manifestKey = narrationManifestKey(
+      narrationEnv,
+      artworkId,
+      rawLocale,
+      rawMode,
+      contentHash,
+      voiceConfigHash
+    );
+    const audioKey = narrationAudioKey(
+      narrationEnv,
+      artworkId,
+      rawLocale,
+      rawMode,
+      contentHash,
+      voiceConfigHash
+    );
+
+    if (action === 'promote') {
+      const manifestObj = await audio.get(manifestKey);
+      if (!manifestObj) {
+        return NextResponse.json({ error: 'manifest_not_found' }, { status: 404 });
+      }
+      const audioExists = audio.head ? Boolean(await audio.head(audioKey)) : Boolean(await audio.get(audioKey));
+      if (!audioExists) {
+        return NextResponse.json({ error: 'audio_not_found' }, { status: 404 });
+      }
+
+      const pointer: NarrationLatestPointer = {
+        voiceConfigHash,
+        updatedAt: new Date().toISOString(),
+      };
+      await audio.put(latestKey, JSON.stringify(pointer, null, 2), {
+        httpMetadata: { contentType: 'application/json; charset=utf-8' },
+      });
+
+      return NextResponse.json({ ok: true, action: 'promote', env: narrationEnv, pointer });
+    }
+
+    if (action === 'delete_version') {
+      const latestObj = await audio.get(latestKey);
+      if (latestObj) {
+        try {
+          const latest = JSON.parse(await latestObj.text()) as NarrationLatestPointer;
+          if (latest?.voiceConfigHash === voiceConfigHash) {
+            return NextResponse.json(
+              { error: 'cannot_delete_active_version' },
+              { status: 409 }
+            );
+          }
+        } catch {
+          // Proceed if latest.json is corrupted
+        }
+      }
+
+      await audio.delete([manifestKey, audioKey]);
+      return NextResponse.json({ ok: true, action: 'delete_version', env: narrationEnv, voiceConfigHash });
+    }
+
+    return NextResponse.json({ error: 'unsupported_action' }, { status: 400 });
+  } catch (error: any) {
+    console.error('Admin narration POST Error:', error);
+    return NextResponse.json({ error: error?.message || 'Internal Server Error' }, { status: 500 });
+  }
+}
