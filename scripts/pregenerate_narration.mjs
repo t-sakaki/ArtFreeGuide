@@ -91,6 +91,7 @@ function parseArgs(argv) {
     skipExistingLatest: false,
     checkEnv: '',
     geminiKeyTier: 'free',
+    generatedBy: process.env.NARRATION_GENERATED_BY || 'manual',
     localD1Json: '',
   };
 
@@ -106,6 +107,7 @@ function parseArgs(argv) {
     else if (raw === '--skip-existing-latest') opts.skipExistingLatest = true;
     else if (raw.startsWith('--key-tier=')) opts.geminiKeyTier = raw.slice('--key-tier='.length).trim().toLowerCase();
     else if (raw.startsWith('--gemini-tier=')) opts.geminiKeyTier = raw.slice('--gemini-tier='.length).trim().toLowerCase();
+    else if (raw.startsWith('--generated-by=')) opts.generatedBy = raw.slice('--generated-by='.length).trim() || 'manual';
     else if (raw.startsWith('--env=')) opts.env = raw.slice('--env='.length);
     else if (raw.startsWith('--check-env=')) opts.checkEnv = raw.slice('--check-env='.length);
     else if (raw.startsWith('--from-env=')) opts.fromEnv = raw.slice('--from-env='.length);
@@ -499,7 +501,21 @@ async function synthesizeAndPersist(job, opts, helpers, extraAdapterOpts = {}) {
     return synth;
   }
 
+  const KNOWN_VOICE_NAMES = {
+    GR4dBIFsYe57TxyrHKXz: 'EIKO',
+    ok4ERsdqy0XfV8XdOi3U: 'Takashi',
+    JBFqnCBsd6RMkjVDRZzb: 'George',
+    d4Vuj6wQOxvRyQ320L3k: 'Ren',
+    oRjJxMXs2RKFFbRt3qwK: 'Hana',
+  };
+
   const { audioBuf, opusCheck, segments, alignment, charCost, inputChars } = synth;
+  const createdAt = new Date().toISOString();
+  const voiceName = KNOWN_VOICE_NAMES[job.voiceId] || job.voiceId;
+  const keyTier = synth.keyTier || (job.provider === 'gemini' ? opts.geminiKeyTier : undefined);
+  const hasVoiceSettings =
+    job.voiceSettings && typeof job.voiceSettings === 'object' && Object.keys(job.voiceSettings).length > 0;
+
   const manifest = {
     version: 1,
     artworkId: job.artworkId,
@@ -512,16 +528,15 @@ async function synthesizeAndPersist(job, opts, helpers, extraAdapterOpts = {}) {
     provider: job.provider,
     modelId: job.modelId,
     voiceId: job.voiceId,
+    voiceName,
+    ...(keyTier ? { keyTier } : {}),
+    generatedBy: opts.generatedBy || 'manual',
+    ...(hasVoiceSettings ? { voiceSettings: job.voiceSettings } : {}),
     outputFormat: job.outputFormat,
     durationMs: opusCheck.durationMs,
     byteLength: audioBuf.length,
     segments,
-    createdAt: new Date().toISOString(),
-  };
-
-  const latest = {
-    voiceConfigHash: job.voiceConfigHash,
-    updatedAt: manifest.createdAt,
+    createdAt,
   };
 
   const audioKey = narrationAudioKey(opts.env, job.artworkId, job.locale, job.mode, job.contentHash, job.voiceConfigHash);
@@ -533,6 +548,46 @@ async function synthesizeAndPersist(job, opts, helpers, extraAdapterOpts = {}) {
   const manifestLocal = localFileForKey(manifestKey);
   const latestLocal = localFileForKey(latestKey);
   const alignmentLocal = localFileForKey(alignmentKey);
+
+  let prevHistory = [];
+  if (fs.existsSync(latestLocal)) {
+    try {
+      const existingLatest = JSON.parse(fs.readFileSync(latestLocal, 'utf8'));
+      if (Array.isArray(existingLatest?.history)) {
+        prevHistory = [...existingLatest.history];
+      } else if (
+        existingLatest?.voiceConfigHash &&
+        existingLatest.voiceConfigHash !== job.voiceConfigHash
+      ) {
+        prevHistory = [
+          {
+            voiceConfigHash: existingLatest.voiceConfigHash,
+            promotedAt: existingLatest.updatedAt || '',
+            by: 'legacy',
+          },
+        ];
+      }
+    } catch {
+      prevHistory = [];
+    }
+  }
+
+  const latest = {
+    voiceConfigHash: job.voiceConfigHash,
+    updatedAt: createdAt,
+    history: [
+      {
+        voiceConfigHash: job.voiceConfigHash,
+        provider: job.provider,
+        modelId: job.modelId,
+        voiceId: job.voiceId,
+        voiceName,
+        promotedAt: createdAt,
+        by: opts.generatedBy || 'manual',
+      },
+      ...prevHistory,
+    ].slice(0, 20),
+  };
 
   fs.mkdirSync(path.dirname(audioLocal), { recursive: true });
   fs.writeFileSync(audioLocal, audioBuf);

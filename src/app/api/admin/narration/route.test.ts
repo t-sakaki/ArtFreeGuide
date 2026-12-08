@@ -146,13 +146,17 @@ describe('/api/admin/narration', () => {
     expect(data.items[1].status).toBe('missing');
   });
 
-  it('promotes a coexisting version and prevents deleting the active version', async () => {
+  it('promotes a coexisting version, records history, and prevents deleting the active version', async () => {
     const audio = createFakeR2({
       'narration/production/sunflowers/ja/standard/abcdef0123456789/latest.json': JSON.stringify({
         voiceConfigHash: '1111111111111111',
         updatedAt: '2026-12-01T00:00:00.000Z',
       }),
-      'narration/production/sunflowers/ja/standard/abcdef0123456789/2222222222222222/manifest.json': '{}',
+      'narration/production/sunflowers/ja/standard/abcdef0123456789/2222222222222222/manifest.json': JSON.stringify({
+        provider: 'elevenlabs',
+        modelId: 'eleven_v4',
+        voiceId: 'GR4dBIFsYe57TxyrHKXz',
+      }),
       'narration/production/sunflowers/ja/standard/abcdef0123456789/2222222222222222/audio.opus': 'OggS',
     });
     mockGetCloudflareContext.mockResolvedValue({ env: { AUDIO: audio, NARRATION_ENV: 'production' } });
@@ -176,6 +180,17 @@ describe('/api/admin/narration', () => {
       audio.store.get('narration/production/sunflowers/ja/standard/abcdef0123456789/latest.json')!
     );
     expect(updatedLatest.voiceConfigHash).toBe('2222222222222222');
+    expect(updatedLatest.history).toHaveLength(2);
+    expect(updatedLatest.history[0]).toMatchObject({
+      voiceConfigHash: '2222222222222222',
+      provider: 'elevenlabs',
+      voiceName: 'EIKO',
+      by: 'admin',
+    });
+    expect(updatedLatest.history[1]).toMatchObject({
+      voiceConfigHash: '1111111111111111',
+      by: 'legacy',
+    });
 
     // Trying to delete the now-active version must fail with 409
     const delActiveRes = await POST(

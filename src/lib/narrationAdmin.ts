@@ -1,5 +1,10 @@
 import type { Locale } from './i18n';
-import type { NarrationEnvironment, NarrationProvider } from './narration';
+import type {
+  NarrationEnvironment,
+  NarrationLatestPointer,
+  NarrationPromotionRecord,
+  NarrationProvider,
+} from './narration';
 import type { ExplanationMode } from './narrationText';
 
 export type NarrationTier = 0 | 1 | 2 | 3;
@@ -8,11 +13,56 @@ export type NarrationUpgradeReason = 'feedback' | 'tour' | 'stale' | 'missing' |
 
 export type NarrationCoverageStatus = 'missing' | 'stale' | 'low-tier' | 'ready';
 
+/** Known voice IDs mapped to human-friendly names for display in admin UI and history. */
+export const KNOWN_VOICE_NAMES: Record<string, string> = {
+  GR4dBIFsYe57TxyrHKXz: 'EIKO',
+  ok4ERsdqy0XfV8XdOi3U: 'Takashi',
+  JBFqnCBsd6RMkjVDRZzb: 'George',
+  d4Vuj6wQOxvRyQ320L3k: 'Ren',
+  oRjJxMXs2RKFFbRt3qwK: 'Hana',
+};
+
+export function resolveVoiceDisplayName(voiceId: string, explicitName?: string | null): string {
+  const trimmedExplicit = (explicitName || '').trim();
+  if (trimmedExplicit) return trimmedExplicit;
+  const trimmedId = (voiceId || '').trim();
+  if (!trimmedId) return '';
+  return KNOWN_VOICE_NAMES[trimmedId] ?? trimmedId;
+}
+
+/**
+ * Prepends a promotion record to an existing `latest.json` history list, preserving
+ * legacy pointers that lacked a `history` array and capping total entries.
+ */
+export function appendPromotionHistory(
+  existing: NarrationLatestPointer | null | undefined,
+  entry: NarrationPromotionRecord,
+  maxEntries = 20
+): NarrationPromotionRecord[] {
+  const prevHistory = Array.isArray(existing?.history) ? [...existing.history] : [];
+  if (
+    prevHistory.length === 0 &&
+    existing?.voiceConfigHash &&
+    existing.voiceConfigHash !== entry.voiceConfigHash
+  ) {
+    prevHistory.push({
+      voiceConfigHash: existing.voiceConfigHash,
+      promotedAt: existing.updatedAt || '',
+      by: 'legacy',
+    });
+  }
+  return [entry, ...prevHistory].slice(0, Math.max(1, maxEntries));
+}
+
 export interface NarrationVersionSummary {
   voiceConfigHash: string;
   provider: NarrationProvider;
   modelId: string;
   voiceId: string;
+  voiceName: string;
+  keyTier?: string;
+  generatedBy?: string;
+  voiceSettings?: Record<string, unknown>;
   outputFormat: string;
   tier: NarrationTier;
   durationMs: number;
@@ -36,6 +86,7 @@ export interface NarrationAdminItem {
   activeTier: NarrationTier;
   activeVersion: NarrationVersionSummary | null;
   versions: NarrationVersionSummary[];
+  promotionHistory: NarrationPromotionRecord[];
   staleVersionCount: number;
   inTour: boolean;
   feedbackCount: number;

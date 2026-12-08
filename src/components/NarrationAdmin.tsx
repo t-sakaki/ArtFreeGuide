@@ -55,6 +55,14 @@ function formatKb(bytes: number): string {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
+function formatDateTime(iso?: string): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function NarrationPanel({ session }: { session: Session }) {
   const [env, setEnv] = useState<'production' | 'staging'>('production');
   const [locale, setLocale] = useState('ja');
@@ -315,9 +323,14 @@ function NarrationPanel({ session }: { session: Session }) {
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className={`rounded-full border px-2 py-0.5 font-medium ${TIER_BADGE[item.activeTier]}`}>
                       {item.activeVersion
-                        ? `${TIER_LABEL[item.activeTier]} (${item.activeVersion.provider} / ${item.activeVersion.voiceId})`
+                        ? `${TIER_LABEL[item.activeTier]} (${item.activeVersion.provider} / ${item.activeVersion.voiceName || item.activeVersion.voiceId})`
                         : TIER_LABEL[0]}
                     </span>
+                    {item.activeVersion?.createdAt && (
+                      <span className="text-slate-500">
+                        作成 {formatDateTime(item.activeVersion.createdAt)}
+                      </span>
+                    )}
                     {item.versions.length > 1 && (
                       <span className="rounded-full border border-purple-800/70 bg-purple-950/60 px-2 py-0.5 text-purple-300">
                         {item.versions.length} versions
@@ -379,6 +392,8 @@ function NarrationPanel({ session }: { session: Session }) {
                       {item.versions.map(v => {
                         const promoteBusy = busyKey === `promote:${item.artworkId}:${v.voiceConfigHash}`;
                         const deleteBusy = busyKey === `delete_version:${item.artworkId}:${v.voiceConfigHash}`;
+                        const showVoiceId = v.voiceName && v.voiceName !== v.voiceId;
+                        const settingsEntries = v.voiceSettings ? Object.entries(v.voiceSettings) : [];
                         return (
                           <div
                             key={v.voiceConfigHash}
@@ -398,11 +413,21 @@ function NarrationPanel({ session }: { session: Session }) {
                                 <span className={`rounded-full border px-2 py-0.5 text-[11px] ${TIER_BADGE[v.tier]}`}>
                                   Tier {v.tier} · {v.provider}
                                 </span>
-                                <span className="text-slate-300 font-medium">{v.voiceId}</span>
+                                <span className="text-slate-200 font-bold">{v.voiceName || v.voiceId}</span>
+                                {showVoiceId && (
+                                  <code className="text-[10px] text-slate-500">{v.voiceId}</code>
+                                )}
                                 <span className="text-slate-500 text-[11px]">({v.modelId})</span>
-                                <span className="text-slate-400 text-[11px]">
-                                  {formatDuration(v.durationMs)} · {formatKb(v.byteLength)} · {v.segmentCount}文
-                                </span>
+                                {v.keyTier && (
+                                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300">
+                                    key:{v.keyTier}
+                                  </span>
+                                )}
+                                {v.generatedBy && (
+                                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300">
+                                    {v.generatedBy}
+                                  </span>
+                                )}
                               </div>
 
                               <div className="flex items-center gap-2">
@@ -429,10 +454,48 @@ function NarrationPanel({ session }: { session: Session }) {
                               </div>
                             </div>
 
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                              <span>作成日時: {formatDateTime(v.createdAt)}</span>
+                              <span>
+                                {formatDuration(v.durationMs)} · {formatKb(v.byteLength)} · {v.segmentCount}文
+                              </span>
+                              <span>hash: <code>{v.voiceConfigHash.slice(0, 8)}</code></span>
+                              {settingsEntries.length > 0 && (
+                                <span className="text-slate-500">
+                                  設定: {settingsEntries.map(([k, val]) => `${k}=${String(val)}`).join(', ')}
+                                </span>
+                              )}
+                            </div>
+
                             <audio controls preload="none" src={v.audioUrl} className="w-full h-9" />
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {item.promotionHistory.length > 0 && (
+                    <div className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-3 space-y-1.5">
+                      <p className="text-[11px] font-bold text-slate-300">
+                        採用・切替履歴（latest.json）
+                      </p>
+                      <ul className="space-y-1 text-[11px] text-slate-400">
+                        {item.promotionHistory.slice(0, 8).map((h, hIdx) => (
+                          <li key={`${h.voiceConfigHash}-${h.promotedAt}-${hIdx}`} className="flex flex-wrap items-center gap-2">
+                            <span className="text-slate-500">{formatDateTime(h.promotedAt)}</span>
+                            <span className="text-slate-200 font-medium">
+                              {h.provider ? `${h.provider} / ` : ''}
+                              {h.voiceName || h.voiceId || h.voiceConfigHash.slice(0, 8)}
+                            </span>
+                            {h.modelId && <span className="text-slate-500">({h.modelId})</span>}
+                            {h.by && (
+                              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                                by {h.by}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
                 </div>

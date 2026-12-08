@@ -25,6 +25,14 @@ export interface NarrationManifest {
   provider: NarrationProvider;
   modelId: string;
   voiceId: string;
+  /** Human-readable voice display name (e.g. "EIKO", "Kore"). */
+  voiceName?: string;
+  /** Key / billing tier used during synthesis (e.g. "free", "primary"). */
+  keyTier?: string;
+  /** Origin of synthesis (e.g. "daily-cron", "manual"). */
+  generatedBy?: string;
+  /** Voice tuning parameters captured at synthesis time. */
+  voiceSettings?: Record<string, unknown>;
   outputFormat: string;
   durationMs: number;
   byteLength: number;
@@ -32,9 +40,21 @@ export interface NarrationManifest {
   createdAt: string;
 }
 
+export interface NarrationPromotionRecord {
+  voiceConfigHash: string;
+  provider?: NarrationProvider;
+  modelId?: string;
+  voiceId?: string;
+  voiceName?: string;
+  promotedAt: string;
+  by?: string;
+}
+
 export interface NarrationLatestPointer {
   voiceConfigHash: string;
   updatedAt: string;
+  /** Most recent promotion / rollback records, newest first. */
+  history?: NarrationPromotionRecord[];
 }
 
 export interface OpusVerificationResult {

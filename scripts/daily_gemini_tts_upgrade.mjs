@@ -159,6 +159,7 @@ async function main() {
       `--env=${opts.env}`,
       '--provider=gemini',
       '--key-tier=free',
+      '--generated-by=daily-cron',
       `--locales=${locale}`,
       `--modes=${opts.mode}`,
       '--dedupe-artwork',

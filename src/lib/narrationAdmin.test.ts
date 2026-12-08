@@ -1,11 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendPromotionHistory,
   getTtsTier,
   parseNarrationR2Key,
+  resolveVoiceDisplayName,
   scoreNarrationUpgradePriority,
   summarizeNarrationItems,
   type NarrationAdminItem,
 } from './narrationAdmin';
+
+describe('resolveVoiceDisplayName', () => {
+  it('prefers explicit voiceName, falls back to known map, then raw voiceId', () => {
+    expect(resolveVoiceDisplayName('GR4dBIFsYe57TxyrHKXz', 'Custom EIKO')).toBe('Custom EIKO');
+    expect(resolveVoiceDisplayName('GR4dBIFsYe57TxyrHKXz')).toBe('EIKO');
+    expect(resolveVoiceDisplayName('Kore')).toBe('Kore');
+  });
+});
+
+describe('appendPromotionHistory', () => {
+  it('preserves legacy pointer when history is absent and prepends new promotion', () => {
+    const history = appendPromotionHistory(
+      { voiceConfigHash: '1111111111111111', updatedAt: '2026-11-01T00:00:00.000Z' },
+      {
+        voiceConfigHash: '2222222222222222',
+        provider: 'gemini',
+        voiceId: 'Kore',
+        voiceName: 'Kore',
+        promotedAt: '2026-12-08T00:00:00.000Z',
+        by: 'admin',
+      }
+    );
+    expect(history).toHaveLength(2);
+    expect(history[0].voiceConfigHash).toBe('2222222222222222');
+    expect(history[0].by).toBe('admin');
+    expect(history[1].voiceConfigHash).toBe('1111111111111111');
+    expect(history[1].by).toBe('legacy');
+  });
+});
 
 describe('getTtsTier', () => {
   it('classifies providers into quality tiers', () => {
@@ -106,6 +137,7 @@ describe('summarizeNarrationItems', () => {
       activeTier: 3,
       activeVersion: null,
       versions: [],
+      promotionHistory: [],
       staleVersionCount: 0,
       inTour: true,
       feedbackCount: 0,

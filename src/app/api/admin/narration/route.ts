@@ -18,10 +18,13 @@ import {
   type NarrationEnvironment,
   type NarrationLatestPointer,
   type NarrationManifest,
+  type NarrationPromotionRecord,
 } from '@/lib/narration';
 import {
+  appendPromotionHistory,
   getTtsTier,
   parseNarrationR2Key,
+  resolveVoiceDisplayName,
   scoreNarrationUpgradePriority,
   summarizeNarrationItems,
   type NarrationAdminItem,
@@ -271,6 +274,7 @@ export async function GET(req: Request) {
       const slot = `${entry.artworkId}::${entry.contentHash}`;
       const latestKey = latestKeyBySlot.get(slot);
       let activeHash = '';
+      let promotionHistory: NarrationPromotionRecord[] = [];
       if (latestKey) {
         try {
           const obj = await audio.get(latestKey);
@@ -279,9 +283,13 @@ export async function GET(req: Request) {
             if (parsed?.voiceConfigHash && isValidHash(parsed.voiceConfigHash)) {
               activeHash = parsed.voiceConfigHash;
             }
+            if (Array.isArray(parsed?.history)) {
+              promotionHistory = parsed.history;
+            }
           }
         } catch {
           activeHash = '';
+          promotionHistory = [];
         }
       }
 
@@ -299,6 +307,13 @@ export async function GET(req: Request) {
             provider: manifest.provider,
             modelId: manifest.modelId,
             voiceId: manifest.voiceId,
+            voiceName: resolveVoiceDisplayName(manifest.voiceId, manifest.voiceName),
+            keyTier: typeof manifest.keyTier === 'string' ? manifest.keyTier : undefined,
+            generatedBy: typeof manifest.generatedBy === 'string' ? manifest.generatedBy : undefined,
+            voiceSettings:
+              manifest.voiceSettings && typeof manifest.voiceSettings === 'object'
+                ? manifest.voiceSettings
+                : undefined,
             outputFormat: manifest.outputFormat,
             tier,
             durationMs: manifest.durationMs || 0,
@@ -357,6 +372,7 @@ export async function GET(req: Request) {
         activeTier,
         activeVersion,
         versions,
+        promotionHistory,
         staleVersionCount,
         inTour: entry.inTour,
         feedbackCount: entry.feedbackCount,
@@ -472,9 +488,40 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'audio_not_found' }, { status: 404 });
       }
 
+      let targetManifest: Partial<NarrationManifest> = {};
+      try {
+        targetManifest = JSON.parse(await manifestObj.text()) as Partial<NarrationManifest>;
+      } catch {
+        targetManifest = {};
+      }
+
+      let existingLatest: NarrationLatestPointer | null = null;
+      const existingObj = await audio.get(latestKey);
+      if (existingObj) {
+        try {
+          existingLatest = JSON.parse(await existingObj.text()) as NarrationLatestPointer;
+        } catch {
+          existingLatest = null;
+        }
+      }
+
+      const now = new Date().toISOString();
+      const history = appendPromotionHistory(existingLatest, {
+        voiceConfigHash,
+        provider: targetManifest.provider,
+        modelId: targetManifest.modelId,
+        voiceId: targetManifest.voiceId,
+        voiceName: targetManifest.voiceId
+          ? resolveVoiceDisplayName(targetManifest.voiceId, targetManifest.voiceName)
+          : targetManifest.voiceName,
+        promotedAt: now,
+        by: 'admin',
+      });
+
       const pointer: NarrationLatestPointer = {
         voiceConfigHash,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
+        history,
       };
       await audio.put(latestKey, JSON.stringify(pointer, null, 2), {
         httpMetadata: { contentType: 'application/json; charset=utf-8' },
