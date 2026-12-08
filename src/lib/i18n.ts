@@ -140,7 +140,7 @@ export interface UIStrings {
     generating: string;
     generate: string;
   };
-  /** Reading the work off a photo instead of typing its name. */
+  /** Reading the work off a photo or live camera instead of typing its name. */
   camera: {
     scan: string;
     scanning: string;
@@ -152,6 +152,24 @@ export interface UIStrings {
     notFound: string;
     failed: string;
     tooLarge: string;
+    liveButton?: string;
+    photoButton?: string;
+    modeAuto?: string;
+    modeCaption?: string;
+    modeArtwork?: string;
+    liveGuideAuto?: string;
+    liveGuideCaption?: string;
+    liveGuideArtwork?: string;
+    capture?: string;
+    switchCamera?: string;
+    closeCamera?: string;
+    retake?: string;
+    cameraUnsupported?: string;
+    cameraDenied?: string;
+    cameraError?: string;
+    tryArtwork?: string;
+    tryCaption?: string;
+    lowConfidence?: string;
   };
   header: {
     /** The banner doubles as the way back to the entrance hall. */
@@ -302,16 +320,34 @@ const ja: UIStrings = {
     generate: '音声ガイドを生成',
   },
   camera: {
-    scan: '📷 写真から探す（題箋・絵画）',
+    scan: '📷 写真から探す（作品表示・作品）',
     scanning: '写真から読み取り中...',
-    fromCaption: '題箋から読み取りました',
-    fromArtwork: '絵の見た目から推定しました。違っていたら直してください',
+    fromCaption: '作品表示（題箋）から読み取りました',
+    fromArtwork: '作品そのものから推定しました。違っていたら直してください',
     confirm: 'この作品でよろしいですか？',
     apply: 'この内容で生成',
     dismiss: '手入力に戻る',
-    notFound: '作品を読み取れませんでした。題箋を大きく写すか、手入力で探してください。',
+    notFound: '作品を読み取れませんでした。作品表示を大きく写すか、モードを切り替えてお試しください。',
     failed: '読み取りに失敗しました。手入力で探してください。',
     tooLarge: '画像が大きすぎます。別の写真でお試しください。',
+    liveButton: '📷 ライブカメラ',
+    photoButton: '🖼️ 写真を選ぶ',
+    modeAuto: '自動',
+    modeCaption: '作品表示',
+    modeArtwork: '作品',
+    liveGuideAuto: '作品表示（題箋）または作品を枠内に写してください',
+    liveGuideCaption: '作品表示（題箋・キャプション）を枠内に大きく写してください',
+    liveGuideArtwork: '作品全体が枠内に収まるように写してください',
+    capture: '撮影して検索',
+    switchCamera: 'カメラ切替',
+    closeCamera: '閉じる',
+    retake: '撮り直す',
+    cameraUnsupported: 'このブラウザではライブカメラを利用できません。「写真を選ぶ」から撮影・選択してください。',
+    cameraDenied: 'カメラの許可が得られませんでした。ブラウザ設定を確認するか、「写真を選ぶ」をお使いください。',
+    cameraError: 'カメラを起動できませんでした。「写真を選ぶ」から撮影・選択してください。',
+    tryArtwork: '作品そのもので再検索',
+    tryCaption: '作品表示として再検索',
+    lowConfidence: '確信度が低いため、作品名と作者を確認してください',
   },
   header: {
     home: 'トップにもどる',
@@ -464,16 +500,34 @@ const en: UIStrings = {
     generate: 'Create the audio guide',
   },
   camera: {
-    scan: '📷 Find it from a photo (label or painting)',
+    scan: '📷 Find it from a photo (label or artwork)',
     scanning: 'Reading the photo...',
     fromCaption: 'Read from the wall label',
-    fromArtwork: 'Recognised from the painting itself. Please correct it if it is wrong',
+    fromArtwork: 'Recognised from the artwork itself. Please correct it if it is wrong',
     confirm: 'Is this the work in front of you?',
     apply: 'Use this and create the guide',
     dismiss: 'Type it myself',
-    notFound: 'Nothing could be read from the photo. Fill the frame with the label, or type the name.',
+    notFound: 'Nothing could be read from the photo. Fill the frame with the label, or try switching mode.',
     failed: 'The photo could not be read. Please type the name instead.',
     tooLarge: 'That image is too large. Please try another photo.',
+    liveButton: '📷 Live camera',
+    photoButton: '🖼️ Choose photo',
+    modeAuto: 'Auto',
+    modeCaption: 'Wall label',
+    modeArtwork: 'Artwork',
+    liveGuideAuto: 'Frame the wall label or the artwork',
+    liveGuideCaption: 'Fill the frame with the wall label text',
+    liveGuideArtwork: 'Fit the whole artwork inside the frame',
+    capture: 'Capture & identify',
+    switchCamera: 'Switch camera',
+    closeCamera: 'Close',
+    retake: 'Retake',
+    cameraUnsupported: 'Live camera is not available in this browser. Use "Choose photo" instead.',
+    cameraDenied: 'Camera access was denied. Check browser permissions or use "Choose photo".',
+    cameraError: 'Could not start the camera. Use "Choose photo" instead.',
+    tryArtwork: 'Try as artwork',
+    tryCaption: 'Try as wall label',
+    lowConfidence: 'Low confidence — please double-check the title and artist',
   },
   header: {
     home: 'Back to the top page',
@@ -626,16 +680,34 @@ const fr: UIStrings = {
     generate: 'Créer l’audioguide',
   },
   camera: {
-    scan: '📷 Trouver à partir d’une photo (cartel ou tableau)',
+    scan: '📷 Trouver à partir d’une photo (cartel ou œuvre)',
     scanning: 'Lecture de la photo...',
     fromCaption: 'Lu sur le cartel',
-    fromArtwork: 'Reconnu d’après le tableau lui-même. Corrigez si nécessaire',
+    fromArtwork: 'Reconnu d’après l’œuvre elle-même. Corrigez si nécessaire',
     confirm: 'Est-ce bien cette œuvre ?',
     apply: 'Utiliser et créer le guide',
     dismiss: 'Saisir moi-même',
-    notFound: 'Rien n’a pu être lu sur la photo. Cadrez le cartel de plus près, ou saisissez le titre.',
+    notFound: 'Rien n’a pu être lu sur la photo. Cadrez le cartel de plus près ou changez de mode.',
     failed: 'La photo n’a pas pu être lue. Saisissez le titre à la main.',
     tooLarge: 'Cette image est trop lourde. Essayez une autre photo.',
+    liveButton: '📷 Caméra en direct',
+    photoButton: '🖼️ Choisir une photo',
+    modeAuto: 'Auto',
+    modeCaption: 'Cartel',
+    modeArtwork: 'Œuvre',
+    liveGuideAuto: 'Cadrez le cartel ou l’œuvre',
+    liveGuideCaption: 'Cadrez le texte du cartel en gros plan',
+    liveGuideArtwork: 'Cadrez l’ensemble de l’œuvre',
+    capture: 'Prendre et identifier',
+    switchCamera: 'Changer de caméra',
+    closeCamera: 'Fermer',
+    retake: 'Reprendre',
+    cameraUnsupported: 'La caméra en direct n’est pas disponible sur ce navigateur. Utilisez « Choisir une photo ».',
+    cameraDenied: 'Accès à la caméra refusé. Vérifiez les permissions ou utilisez « Choisir une photo ».',
+    cameraError: 'Impossible de démarrer la caméra. Utilisez « Choisir une photo ».',
+    tryArtwork: 'Essayer comme œuvre',
+    tryCaption: 'Essayer comme cartel',
+    lowConfidence: 'Confiance faible — vérifiez le titre et l’artiste',
   },
   header: {
     home: 'Retour à l’accueil',
@@ -789,16 +861,34 @@ const zh: UIStrings = {
     generate: '生成语音导览',
   },
   camera: {
-    scan: '📷 用照片查找（说明牌或画作）',
+    scan: '📷 用照片查找（说明牌或作品）',
     scanning: '正在识别照片...',
     fromCaption: '来自说明牌的识别结果',
-    fromArtwork: '根据画面本身推测，如有出入请修改',
+    fromArtwork: '根据作品本身推测，如有出入请修改',
     confirm: '是这件作品吗？',
     apply: '用这些信息生成',
     dismiss: '手动输入',
-    notFound: '未能识别照片内容。请把说明牌拍大一些，或手动输入。',
+    notFound: '未能识别照片内容。请把说明牌拍大一些，或切换识别模式。',
     failed: '识别失败，请手动输入作品名称。',
     tooLarge: '图片过大，请换一张照片。',
+    liveButton: '📷 实时相机',
+    photoButton: '🖼️ 选择照片',
+    modeAuto: '自动',
+    modeCaption: '说明牌',
+    modeArtwork: '作品',
+    liveGuideAuto: '将说明牌或作品对准框内',
+    liveGuideCaption: '请将说明牌文字放大对准框内',
+    liveGuideArtwork: '请将整件作品收入框内',
+    capture: '拍照并识别',
+    switchCamera: '切换镜头',
+    closeCamera: '关闭',
+    retake: '重拍',
+    cameraUnsupported: '当前浏览器不支持实时相机，请使用“选择照片”。',
+    cameraDenied: '未获得相机权限，请检查浏览器设置或使用“选择照片”。',
+    cameraError: '无法启动相机，请使用“选择照片”。',
+    tryArtwork: '按作品本身重试',
+    tryCaption: '按说明牌重试',
+    lowConfidence: '置信度较低，请核对作品名和作者',
   },
   header: {
     home: '返回首页',
@@ -959,9 +1049,27 @@ const es: UIStrings = {
     confirm: '¿Es esta la obra que tienes delante?',
     apply: 'Usar esto y crear la guía',
     dismiss: 'Escribirlo yo',
-    notFound: 'No se pudo leer nada en la foto. Acerca la cartela o escribe el título.',
+    notFound: 'No se pudo leer nada en la foto. Acerca la cartela o cambia de modo.',
     failed: 'No se pudo leer la foto. Escribe el título a mano.',
     tooLarge: 'La imagen es demasiado grande. Prueba con otra foto.',
+    liveButton: '📷 Cámara en vivo',
+    photoButton: '🖼️ Elegir foto',
+    modeAuto: 'Auto',
+    modeCaption: 'Cartela',
+    modeArtwork: 'Obra',
+    liveGuideAuto: 'Encuadra la cartela o la obra',
+    liveGuideCaption: 'Acerca el texto de la cartela dentro del marco',
+    liveGuideArtwork: 'Encuadra toda la obra dentro del marco',
+    capture: 'Capturar e identificar',
+    switchCamera: 'Cambiar cámara',
+    closeCamera: 'Cerrar',
+    retake: 'Repetir',
+    cameraUnsupported: 'La cámara en vivo no está disponible en este navegador. Usa «Elegir foto».',
+    cameraDenied: 'Se denegó el acceso a la cámara. Revisa los permisos o usa «Elegir foto».',
+    cameraError: 'No se pudo iniciar la cámara. Usa «Elegir foto».',
+    tryArtwork: 'Probar como obra',
+    tryCaption: 'Probar como cartela',
+    lowConfidence: 'Confianza baja: comprueba el título y el artista',
   },
   header: {
     home: 'Volver al inicio',

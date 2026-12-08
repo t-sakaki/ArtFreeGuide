@@ -40,10 +40,16 @@ export function extractJson(text: string): unknown {
   const start = body.indexOf('{');
   const end = body.lastIndexOf('}');
   if (start === -1 || end <= start) return null;
+  const candidate = body.slice(start, end + 1);
   try {
-    return JSON.parse(body.slice(start, end + 1));
+    return JSON.parse(candidate);
   } catch {
-    return null;
+    // Some vision models emit trailing commas before } or ].
+    try {
+      return JSON.parse(candidate.replace(/,\s*([}\]])/g, '$1'));
+    } catch {
+      return null;
+    }
   }
 }
 
