@@ -13,7 +13,12 @@
  *   BASE_URL=https://art-free-guide.taira-sakakibara.workers.dev \
  *   ADMIN_TOKEN=... \
  *   GEMINI_API_KEY_FREE=... \
+ *   CLOUDFLARE_API_TOKEN=... \
+ *   CLOUDFLARE_ACCOUNT_ID=... \
  *   node scripts/daily_gemini_tts_upgrade.mjs --env=production --locales=ja,en --mode=standard
+ *
+ * GitHub Actions secret names must match these env var names exactly
+ * (see .github/workflows/daily-gemini-tts-upgrade.yml and docs/tts-spec.md §7.3).
  */
 
 import fs from 'node:fs';
@@ -85,13 +90,22 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const adminToken = (process.env.ADMIN_TOKEN || '').trim();
   const freeKey = (process.env.GEMINI_API_KEY_FREE || '').trim();
+  const cfToken = (process.env.CLOUDFLARE_API_TOKEN || '').trim();
+  const cfAccount = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
 
-  if (!adminToken) {
-    console.error('ADMIN_TOKEN is required to query /api/admin/narration.');
-    process.exit(1);
-  }
-  if (!opts.dryRun && !freeKey) {
-    console.error('GEMINI_API_KEY_FREE is required for non-dry-run execution (paid keys are never used by cron).');
+  const missing = [];
+  if (!adminToken) missing.push('ADMIN_TOKEN');
+  if (!cfToken) missing.push('CLOUDFLARE_API_TOKEN');
+  if (!cfAccount) missing.push('CLOUDFLARE_ACCOUNT_ID');
+  if (!opts.dryRun && !freeKey) missing.push('GEMINI_API_KEY_FREE');
+  if (missing.length > 0) {
+    console.error(
+      `Missing required env vars: ${missing.join(', ')}.\n` +
+        'Register them as GitHub Actions repository secrets with these exact names.\n' +
+        'ADMIN_TOKEN must also be set as a production Worker secret ' +
+        '(denyAdmin reads process.env.ADMIN_TOKEN; ADMIN_TASK_TOKEN is not accepted).\n' +
+        'See docs/tts-spec.md §7.3 for value sources.',
+    );
     process.exit(1);
   }
 

@@ -68,6 +68,47 @@ jobs:
           fi
           ffmpeg -version | head -n 1
 
+      # Fail fast with an actionable checklist when GitHub Actions secrets are
+      # missing/empty. Names must match scripts/daily_gemini_tts_upgrade.mjs
+      # (ADMIN_TOKEN, GEMINI_API_KEY_FREE) and wrangler (CLOUDFLARE_*).
+      - name: Check required secrets
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          GEMINI_API_KEY_FREE: ${{ secrets.GEMINI_API_KEY_FREE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          missing=()
+          [ -z "${ADMIN_TOKEN}" ] && missing+=("ADMIN_TOKEN")
+          [ -z "${CLOUDFLARE_API_TOKEN}" ] && missing+=("CLOUDFLARE_API_TOKEN")
+          [ -z "${CLOUDFLARE_ACCOUNT_ID}" ] && missing+=("CLOUDFLARE_ACCOUNT_ID")
+          if [ "$DRY_RUN" != "true" ]; then
+            [ -z "${GEMINI_API_KEY_FREE}" ] && missing+=("GEMINI_API_KEY_FREE")
+          fi
+          if [ ${#missing[@]} -gt 0 ]; then
+            {
+              echo "## Missing GitHub Actions secrets"
+              echo ""
+              echo "Register these repository secrets (Settings → Secrets and variables → Actions),"
+              echo "using the **exact** names below (must match the workflow \`env:\` keys):"
+              echo ""
+              for name in "${missing[@]}"; do
+                echo "- \`${name}\`"
+              done
+              echo ""
+              echo "Also ensure the **production** Worker secret \`ADMIN_TOKEN\` is set"
+              echo "(\`npx wrangler secret put ADMIN_TOKEN --env production\`)."
+              echo "Staging already has it; production currently only has \`ADMIN_TASK_TOKEN\`,"
+              echo "which \`denyAdmin\` does not accept."
+              echo ""
+              echo "See docs/tts-spec.md §7.3 for value sources."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Missing required secrets: ${missing[*]}" >&2
+            exit 1
+          fi
+          echo "All required secrets are present (values not logged)."
+
       - name: Run daily Gemini free-tier TTS upgrade
         env:
           BASE_URL: ${{ vars.PRODUCTION_BASE_URL || 'https://art-free-guide.taira-sakakibara.workers.dev' }}
