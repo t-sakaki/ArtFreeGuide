@@ -211,11 +211,17 @@ CREATE INDEX IF NOT EXISTS idx_narration_tracks_tier
   1. `GET /api/admin/narration?status=needs_upgrade` から管理画面と同一の優先度スコア順（不満報告 > ツアー > 解説更新による陳腐化 > 未生成 > Tier 1 低品質）で候補作品を取得。
   2. 子プロセスから有料キー（`GEMINI_API_KEY` / `GOOGLE_AI_API_KEY`）を明示的に除外し、**`GEMINI_API_KEY_FREE` のみ＋`--key-tier=free`** で `scripts/pregenerate_narration.mjs` を実行。
   3. 1日の無料枠上限（RPD 10 / 429 `RESOURCE_EXHAUSTED`）に達した時点で安全停止し、正常終了（exit code 0）。残りは翌日の Cron で自動継続される。
-- **必要な GitHub Actions Secrets**:
-  - `GEMINI_API_KEY_FREE`: Gemini 無料枠専用キー
-  - `ADMIN_TOKEN`: `/api/admin/narration` 呼び出し用トークン
-  - `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`: D1 読み取り・R2 アップロード用
+- **必要な GitHub Actions Secrets**（名前は workflow `env:` とスクリプトの `process.env.*` で一致済み）:
+
+  | Secret 名 | 用途 | 値の入手先 |
+  |---|---|---|
+  | `ADMIN_TOKEN` | `GET /api/admin/narration` の `?token=`（`denyAdmin` が照合） | **Worker secret**。staging の `art-free-guide-staging` には既にある。production（`art-free-guide`）には現状なく `ADMIN_TASK_TOKEN` のみ。同じ文字列を `npx wrangler secret put ADMIN_TOKEN --env production` で本番にも入れ、その**同じ値**を GitHub Actions Secret に登録。Cloudflare Dashboard → Workers & Pages → `art-free-guide` / `art-free-guide-staging` → Settings → Variables and Secrets でも確認可（値の再表示は不可なので、失念時は新規発行して両方へ put） |
+  | `GEMINI_API_KEY_FREE` | 日次 Cron 専用の無料枠 Gemini TTS キー（有料キーは使わない） | **Google AI Studio**（Cloudflare ではない）。課金無効プロジェクトの API キー。Worker secret には不要（オフライン合成のみ） |
+  | `CLOUDFLARE_API_TOKEN` | `wrangler d1` / `wrangler r2` 用（D1 読取・R2 書込） | Cloudflare Dashboard → **My Profile → API Tokens** で作成（または既存トークンを再利用）。必要権限の目安: Account → D1 Edit、Account → Workers R2 Storage Edit。Worker 側にも同名 secret があるが**値はダッシュボードから読めない**ため、手元の既存トークンか新規発行が必要 |
+  | `CLOUDFLARE_ACCOUNT_ID` | wrangler のアカウント指定 | Cloudflare Dashboard → 右サイドバー **Account ID**（Workers 概要にも表示）。このリポジトリのアカウントは `dfb9cb355eec087a1581be925e6ab8bb` |
+
   - *(任意 Repository Variable)* `PRODUCTION_BASE_URL`: 既定値は `https://art-free-guide.taira-sakakibara.workers.dev`
+  - **注意**: production Worker に `ADMIN_TOKEN` が無いと、GitHub 側だけ埋めても `/api/admin/narration` は 503/401 になる。`ADMIN_TASK_TOKEN` は別エンドポイント用で `denyAdmin` では受け付けない。
 
 ---
 
