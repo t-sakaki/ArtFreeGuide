@@ -13,7 +13,9 @@
 import dns from 'node:dns';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -346,6 +348,55 @@ async function uploadR2FileAsync(key, localPath, contentType, cacheControl) {
   throw lastErr;
 }
 
+function geminiCheckpoint(job, opts) {
+  const keyFor = (tier, index, text) => {
+    const hash = createHash('sha256')
+      .update(JSON.stringify([job.contentHash, job.voiceConfigHash, index, text]))
+      .digest('hex');
+    return `narration-checkpoints/${opts.env}/gemini/v1/${tier}/${hash}.opus`;
+  };
+
+  return {
+    async load(tier, index, text) {
+      const key = keyFor(tier, index, text);
+      if (opts.skipR2) {
+        try {
+          return fs.readFileSync(localFileForKey(key));
+        } catch (err) {
+          if (err.code === 'ENOENT') return null;
+          throw err;
+        }
+      }
+      try {
+        const { stdout } = await execFileAsync(
+          'npx', ['wrangler', 'r2', 'object', 'get', `${R2_BUCKET}/${key}`, '--remote', '--pipe'],
+          { cwd: REPO_ROOT, encoding: 'buffer', maxBuffer: 8 * 1024 * 1024 },
+        );
+        return stdout;
+      } catch (err) {
+        if (String(err.stderr).includes('The specified key does not exist.')) return null;
+        throw new Error('Could not read Gemini paragraph checkpoint from R2.');
+      }
+    },
+    async save(tier, index, text, audio) {
+      const key = keyFor(tier, index, text);
+      const destination = localFileForKey(key);
+      const temporary = path.join(opts.skipR2 ? path.dirname(destination) : os.tmpdir(), `${randomUUID()}.opus`);
+      if (opts.skipR2) fs.mkdirSync(path.dirname(temporary), { recursive: true });
+      try {
+        fs.writeFileSync(temporary, audio);
+        if (opts.skipR2) {
+          fs.renameSync(temporary, destination);
+        } else {
+          await uploadR2FileAsync(key, temporary, 'audio/ogg; codecs=opus', 'private, no-store');
+        }
+      } finally {
+        fs.rmSync(temporary, { force: true });
+      }
+    },
+  };
+}
+
 function uploadR2File(key, localPath, contentType, cacheControl) {
   execFileSync(
     'npx',
@@ -499,7 +550,12 @@ async function synthesizeAndPersist(job, opts, helpers, extraAdapterOpts = {}) {
   } = helpers;
 
   const adapter = getTtsAdapter(job.provider);
-  const synth = await adapter.synthesize(job, { helpers, repoRoot: REPO_ROOT, ...extraAdapterOpts });
+  const synth = await adapter.synthesize(job, {
+    helpers,
+    repoRoot: REPO_ROOT,
+    checkpoint: job.provider === 'gemini' ? geminiCheckpoint(job, opts) : undefined,
+    ...extraAdapterOpts,
+  });
   if (synth.status !== 'ok') {
     return synth;
   }
@@ -724,7 +780,10 @@ async function main() {
         voiceConfigHash,
       );
 
+      // Daily candidates come from the remote latest pointer, even when an earlier
+      // attempt left local output after failing to publish that pointer.
       let alreadyCached =
+        (opts.generatedBy !== 'daily-cron' || opts.skipR2) &&
         fs.existsSync(localFileForKey(audioKey)) &&
         fs.existsSync(localFileForKey(manifestKey));
 
@@ -843,19 +902,19 @@ async function main() {
   const geminiKeyContext = activeProviders.includes('gemini')
     ? {
         activeTier: opts.geminiKeyTier === 'primary' || opts.geminiKeyTier === 'paid' ? 'primary' : 'free',
-        lastRequestAt: 0,
-        requestCounts: { free: 0, primary: 0 },
+        lastRequestAt: Number(process.env.NARRATION_GEMINI_LAST_REQUEST_AT) || 0,
+        requestCounts: { free: Number(process.env.NARRATION_GEMINI_FREE_REQUESTS) || 0, primary: 0 },
         maxFreeRequests: 10, // GEMINI_API_KEY_FREE is ~10 requests/day (RPD); cap per run
         pendingRateLimit: Promise.resolve(),
         async waitForRateLimit(tier, minIntervalMs) {
           const run = this.pendingRateLimit.then(async () => {
+            if (tier === 'free' && this.requestCounts.free >= this.maxFreeRequests) {
+              throw new Error('GEMINI_FREE_BUDGET_EXHAUSTED');
+            }
             const now = Date.now();
             const elapsed = now - this.lastRequestAt;
             if (elapsed < minIntervalMs) {
               await new Promise(r => setTimeout(r, minIntervalMs - elapsed));
-            }
-            if (tier === 'free' && this.requestCounts.free >= this.maxFreeRequests) {
-              throw new Error('GEMINI_FREE_BUDGET_EXHAUSTED');
             }
             this.lastRequestAt = Date.now();
             this.requestCounts[tier] = (this.requestCounts[tier] || 0) + 1;
@@ -905,6 +964,7 @@ async function main() {
   let reportedCharCost = 0;
   let completed = 0;
   let errors = 0;
+  let budgetStopped = false;
   const report = [];
 
   for (let i = 0; i < limitedJobs.length; i += synthConcurrency) {
@@ -935,13 +995,14 @@ async function main() {
         const minRequestIntervalMs = isGemini
           ? (geminiKeyContext?.activeTier === 'free' ? 20_000 : 6_000)
           : 0;
-        return {
-          job,
-          res: await synthesizeAndPersist(job, opts, helpers, {
-            geminiKeyContext,
-            minRequestIntervalMs,
-          }),
-        };
+        try {
+          const res = await synthesizeAndPersist(job, opts, helpers, {
+            geminiKeyContext, minRequestIntervalMs,
+          });
+          return { job, res };
+        } catch (err) {
+          return { job, res: { status: 'error', fatal: true, error: err.message } };
+        }
       }),
     );
 
@@ -965,11 +1026,13 @@ async function main() {
         );
         if (res.fatal) fatalStop = true;
         if (job.provider === 'gemini' && res.freeBudgetExhausted) {
+          budgetStopped = true;
           console.warn(
             `[gemini-tts] Free key budget reached (${geminiKeyContext?.maxFreeRequests} API requests/run). Stopping remaining items safely; primary key was not used.`,
           );
           fatalStop = true;
         } else if (job.provider === 'gemini' && res.quotaExhausted && res.keyTier === 'free') {
+          budgetStopped = true;
           console.warn(
             `[gemini-tts] Quota exhausted on free key. Stopping remaining items safely; primary key was not used.`,
           );
@@ -995,6 +1058,7 @@ async function main() {
         audioKey: res.audioKey,
         httpStatus: res.httpStatus,
         fatal: res.fatal,
+        deferred: res.freeBudgetExhausted || (res.quotaExhausted && res.keyTier === 'free'),
         error: res.error,
       });
     }
@@ -1019,14 +1083,23 @@ async function main() {
 
   fs.mkdirSync(ARCHIVE_ROOT, { recursive: true });
   const reportPath = path.join(ARCHIVE_ROOT, `run-report-${Date.now()}.json`);
+  const runReport = {
+    completed, errors, usedInputChars, reportedCharCost, report, budgetStopped,
+    freeRequests: geminiKeyContext?.requestCounts.free ?? (Number(process.env.NARRATION_GEMINI_FREE_REQUESTS) || 0),
+    lastRequestAt: geminiKeyContext?.lastRequestAt ?? (Number(process.env.NARRATION_GEMINI_LAST_REQUEST_AT) || 0),
+  };
   fs.writeFileSync(
     reportPath,
-    JSON.stringify({ completed, errors, usedInputChars, reportedCharCost, report }, null, 2),
+    JSON.stringify(runReport, null, 2),
     'utf8',
   );
+  if (opts.generatedBy === 'daily-cron') {
+    console.log(`NARRATION_RUN_REPORT ${JSON.stringify(runReport)}`);
+  }
   console.log(
     `Done. completed=${completed}, errors=${errors}, inputChars=${usedInputChars}, reportedCharCost=${reportedCharCost}. Report: ${reportPath}`,
   );
+  if (opts.generatedBy === 'daily-cron' && report.some(item => item.fatal)) process.exitCode = 1;
 }
 
 main().catch(err => {

@@ -4,6 +4,43 @@ import {
   transcodeToOggOpus,
 } from './utils.mjs';
 
+// Balance the tail while favoring highlight boundaries near the target.
+export function buildGeminiParagraphs(segments) {
+  const chars = segments.flatMap((seg, index) =>
+    Array.from(seg.spoken, char => ({ char, index })),
+  );
+  const paragraphs = [];
+  for (let start = 0; start < chars.length;) {
+    const remaining = chars.length - start;
+    const paragraphCount = Math.ceil(remaining / 400);
+    const target = Math.ceil(remaining / paragraphCount);
+    let end = start + target;
+    if (remaining > 400) {
+      const earliest = chars.length - (paragraphCount - 1) * 400;
+      let wordBoundary;
+      let segmentBoundary;
+      for (let offset = 0; offset <= 25; offset++) {
+        const candidates = [end - offset, end + offset].filter(i =>
+          i >= earliest && i <= start + 400,
+        );
+        segmentBoundary = candidates.find(i => chars[i - 1].index !== chars[i].index);
+        wordBoundary ??= candidates.find(i => /\s/.test(chars[i - 1].char));
+        if (segmentBoundary !== undefined) break;
+      }
+      end = segmentBoundary ?? wordBoundary ?? end;
+    }
+    const parts = [];
+    for (const { char, index } of chars.slice(start, end)) {
+      if (parts.at(-1)?.index !== index) parts.push({ index, text: '', length: 0 });
+      parts.at(-1).text += char;
+      parts.at(-1).length++;
+    }
+    paragraphs.push({ text: parts.map(part => part.text).join('\n'), parts, length: end - start });
+    start = end;
+  }
+  return paragraphs;
+}
+
 function parsePcmRate(mimeType) {
   const m = /rate=(\d+)/i.exec(String(mimeType || ''));
   return m ? Number.parseInt(m[1], 10) : 24000;
@@ -141,7 +178,7 @@ export const geminiAdapter = {
     };
   },
 
-  async synthesize(job, { helpers, repoRoot, geminiKeyContext, minRequestIntervalMs = 0 }) {
+  async synthesize(job, { helpers, repoRoot, geminiKeyContext, checkpoint, minRequestIntervalMs = 0 }) {
     const keyConfig = resolveGeminiKeyConfig(repoRoot);
     const activeTier = geminiKeyContext?.activeTier || 'free';
     const activeKey = activeTier === 'free' ? keyConfig.free : keyConfig.primary;
@@ -165,71 +202,74 @@ export const geminiAdapter = {
       return { status: 'skipped-empty', charCost: 0 };
     }
 
-    const gapMs = 150;
+    const paragraphs = buildGeminiParagraphs(synthInput.segments);
 
     const runWithKey = async (tierName, activeKey) => {
       const segBufs = [];
-      const segDurations = [];
-      for (const seg of synthInput.segments) {
-        if (!seg.spoken) {
-          segDurations.push(0);
-          continue;
-        }
-
-        if (geminiKeyContext && typeof geminiKeyContext.waitForRateLimit === 'function') {
-          try {
-            await geminiKeyContext.waitForRateLimit(tierName, minRequestIntervalMs);
-          } catch (err) {
-            if (err?.message === 'GEMINI_FREE_BUDGET_EXHAUSTED') {
-              return {
-                status: 'error',
-                fatal: false,
-                quotaExhausted: false,
-                freeBudgetExhausted: true,
-                error: 'Free key request budget exhausted for this run.',
-                charCost: job.charCount,
-                keyTier: tierName,
-              };
+      const segDurations = synthInput.segments.map(() => 0);
+      for (const [index, paragraph] of paragraphs.entries()) {
+        let audio = await checkpoint?.load(tierName, index, paragraph.text);
+        let check = audio && verifyOpusBuffer(audio);
+        if (!check?.valid) {
+          if (geminiKeyContext && typeof geminiKeyContext.waitForRateLimit === 'function') {
+            try {
+              await geminiKeyContext.waitForRateLimit(tierName, minRequestIntervalMs);
+            } catch (err) {
+              if (err?.message === 'GEMINI_FREE_BUDGET_EXHAUSTED') {
+                return {
+                  status: 'error',
+                  fatal: false,
+                  quotaExhausted: false,
+                  freeBudgetExhausted: true,
+                  error: 'Free key request budget exhausted for this run.',
+                  charCost: job.charCount,
+                  keyTier: tierName,
+                };
+              }
+              throw err;
             }
-            throw err;
           }
-        }
 
-        const res = await synthesizeGeminiSegment({
-          text: seg.spoken,
-          voiceId: job.voiceId,
-          modelId: job.modelId,
-          apiKey: activeKey,
-        });
+          const res = await synthesizeGeminiSegment({
+            text: paragraph.text,
+            voiceId: job.voiceId,
+            modelId: job.modelId,
+            apiKey: activeKey,
+          });
 
-        if (!res.ok) {
-          return {
-            status: 'error',
-            httpStatus: res.httpStatus,
-            fatal: res.fatal,
-            quotaExhausted: res.quotaExhausted,
-            error: res.error,
-            charCost: job.charCount,
-            keyTier: tierName,
-          };
-        }
+          if (!res.ok) {
+            return {
+              status: 'error',
+              httpStatus: res.httpStatus,
+              fatal: res.fatal,
+              quotaExhausted: res.quotaExhausted,
+              error: res.error,
+              charCost: job.charCount,
+              keyTier: tierName,
+            };
+          }
 
-        const check = verifyOpusBuffer(res.opusBuf);
-        if (!check.valid) {
-          return {
-            status: 'error',
-            fatal: false,
-            quotaExhausted: false,
-            error: `Gemini segment Opus verification failed: ${check.error}`,
-            charCost: job.charCount,
-            keyTier: tierName,
-          };
+          audio = res.opusBuf;
+          check = verifyOpusBuffer(audio);
+          if (!check.valid) {
+            return {
+              status: 'error',
+              fatal: false,
+              quotaExhausted: false,
+              error: `Gemini paragraph Opus verification failed: ${check.error}`,
+              charCost: job.charCount,
+              keyTier: tierName,
+            };
+          }
+          await checkpoint?.save(tierName, index, paragraph.text, audio);
         }
-        segBufs.push(res.opusBuf);
-        segDurations.push(check.durationMs);
+        segBufs.push(audio);
+        for (const part of paragraph.parts) {
+          segDurations[part.index] += check.durationMs * part.length / paragraph.length;
+        }
       }
 
-      const mergedBuf = concatOggOpusBuffers(segBufs, { gapMs });
+      const mergedBuf = concatOggOpusBuffers(segBufs);
       const opusCheck = verifyOpusBuffer(mergedBuf);
       if (!opusCheck.valid) {
         return {
@@ -242,10 +282,20 @@ export const geminiAdapter = {
         };
       }
 
+      const measuredDuration = segDurations.reduce((sum, ms) => sum + ms, 0);
+      let elapsed = 0;
+      let previousEnd = 0;
+      const roundedDurations = segDurations.map(ms => {
+        elapsed += ms;
+        const end = Math.round(elapsed / measuredDuration * opusCheck.durationMs);
+        const duration = end - previousEnd;
+        previousEnd = end;
+        return duration;
+      });
       const segments = buildSegmentTimingsFromDurations(
         synthInput.segments,
-        segDurations,
-        gapMs,
+        roundedDurations,
+        0,
         opusCheck.durationMs,
       );
 

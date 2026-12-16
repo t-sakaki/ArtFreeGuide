@@ -23,6 +23,7 @@
 
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 function parseArgs(argv) {
   const opts = {
@@ -86,6 +87,23 @@ function appendSummary(filePath, markdown) {
   }
 }
 
+export function summarizeBatch(titles, runReport) {
+  const completed = runReport?.report.filter(item => item.status === 'ok') ?? [];
+  const errors = runReport?.report.filter(item => item.status !== 'ok' && !item.deferred) ?? [];
+  const treated = new Set([...completed, ...errors].map(item => item.title));
+  const remaining = titles.filter(title => !treated.has(title));
+  return [
+    `- Upgraded: **${completed.length}**${completed.length ? ` — ${completed.map(item => item.title).join(', ')}` : ''}`,
+    `- Unprocessed: **${remaining.length}**${remaining.length ? ` — ${remaining.join(', ')}` : ''}`,
+    `- Errors: **${errors.length}**`,
+    ...errors.map(item => `  - ${item.title}: ${item.error || item.status}`),
+  ];
+}
+
+export function dailyExitCode({ dryRun, completed, failed }) {
+  return failed || (!dryRun && completed === 0) ? 1 : 0;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const adminToken = (process.env.ADMIN_TOKEN || '').trim();
@@ -124,101 +142,118 @@ async function main() {
   delete childEnv.GOOGLE_AI_API_KEY;
 
   let budgetStopped = false;
+  let completed = 0;
+  let failed = false;
+  childEnv.NARRATION_GEMINI_FREE_REQUESTS = '0';
+  childEnv.NARRATION_GEMINI_LAST_REQUEST_AT = '0';
 
-  for (const locale of opts.locales) {
-    if (budgetStopped) {
+  try {
+    for (const locale of opts.locales) {
+      if (budgetStopped) {
+        lines.push(`### Locale \`${locale}\``);
+        lines.push('- Skipped: daily free-tier budget already reached in an earlier locale.');
+        lines.push('');
+        continue;
+      }
+
+      console.log(`\n=== Checking upgrade candidates for ${opts.env}/${locale}/${opts.mode} ===`);
+      const data = await fetchUpgradeCandidates({
+        baseUrl: opts.baseUrl,
+        token: adminToken,
+        env: opts.env,
+        locale,
+        mode: opts.mode,
+        limit: opts.maxWorks,
+      });
+
+      const summary = data.summary || {};
+      const candidates = Array.isArray(data.items) ? data.items : [];
       lines.push(`### Locale \`${locale}\``);
-      lines.push('- Skipped: daily free-tier budget already reached in an earlier locale.');
-      lines.push('');
-      continue;
-    }
-
-    console.log(`\n=== Checking upgrade candidates for ${opts.env}/${locale}/${opts.mode} ===`);
-    const data = await fetchUpgradeCandidates({
-      baseUrl: opts.baseUrl,
-      token: adminToken,
-      env: opts.env,
-      locale,
-      mode: opts.mode,
-      limit: opts.maxWorks,
-    });
-
-    const summary = data.summary || {};
-    const candidates = Array.isArray(data.items) ? data.items : [];
-    lines.push(`### Locale \`${locale}\``);
-    lines.push(
-      `- Total works: **${summary.totalWorks ?? 0}** | Needs upgrade: **${summary.needsUpgradeCount ?? candidates.length}** (missing: ${summary.missingCount ?? 0}, stale: ${summary.staleCount ?? 0}, low-tier: ${summary.lowTierCount ?? 0})`,
-    );
-
-    if (candidates.length === 0) {
-      console.log(`[${locale}] No works need TTS upgrade. All caught up!`);
-      lines.push('- Status: All works are already Tier 2+ and up to date.');
-      lines.push('');
-      continue;
-    }
-
-    const titles = candidates.map(c => c.canonicalTitle || c.title).filter(Boolean);
-    console.log(`[${locale}] Top ${titles.length} upgrade candidates:`);
-    for (const c of candidates) {
-      console.log(
-        `  - ${c.canonicalTitle} (tier=${c.activeTier}, score=${c.priorityScore}, reasons=${(c.upgradeReasons || []).join(',')})`,
-      );
       lines.push(
-        `  - **${c.canonicalTitle}** (Tier ${c.activeTier} -> Gemini Tier 2, score=${c.priorityScore}, reasons: \`${(c.upgradeReasons || []).join(', ') || 'upgrade'}\`)`,
+        `- Total works: **${summary.totalWorks ?? 0}** | Needs upgrade: **${summary.needsUpgradeCount ?? candidates.length}** (missing: ${summary.missingCount ?? 0}, stale: ${summary.staleCount ?? 0}, low-tier: ${summary.lowTierCount ?? 0})`,
       );
-    }
 
-    const scriptArgs = [
-      'scripts/pregenerate_narration.mjs',
-      `--env=${opts.env}`,
-      '--provider=gemini',
-      '--key-tier=free',
-      '--generated-by=daily-cron',
-      `--locales=${locale}`,
-      `--modes=${opts.mode}`,
-      '--dedupe-artwork',
-      `--titles=${titles.join(',')}`,
-      `--limit=${opts.maxWorks}`,
-    ];
-    if (opts.dryRun) scriptArgs.push('--dry-run');
+      if (candidates.length === 0) {
+        console.log(`[${locale}] No works need TTS upgrade. All caught up!`);
+        lines.push('- Status: All works are already Tier 2+ and up to date.');
+        lines.push('');
+        continue;
+      }
 
-    console.log(`[${locale}] Running: node ${scriptArgs.join(' ')}`);
-    const result = spawnSync(process.execPath, scriptArgs, {
-      env: childEnv,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    });
+      const titles = candidates.map(c => c.canonicalTitle || c.title).filter(Boolean);
+      console.log(`[${locale}] Top ${titles.length} upgrade candidates:`);
+      lines.push(`- Candidates: **${titles.length}**`);
+      for (const c of candidates) {
+        console.log(
+          `  - ${c.canonicalTitle} (tier=${c.activeTier}, score=${c.priorityScore}, reasons=${(c.upgradeReasons || []).join(',')})`,
+        );
+        lines.push(
+          `  - **${c.canonicalTitle}** (Tier ${c.activeTier} -> Gemini Tier 2, score=${c.priorityScore}, reasons: \`${(c.upgradeReasons || []).join(', ') || 'upgrade'}\`)`,
+        );
+      }
 
-    if (result.stdout) process.stdout.write(result.stdout);
-    if (result.stderr) process.stderr.write(result.stderr);
+      const scriptArgs = [
+        'scripts/pregenerate_narration.mjs',
+        `--env=${opts.env}`,
+        '--provider=gemini',
+        '--key-tier=free',
+        '--generated-by=daily-cron',
+        `--locales=${locale}`,
+        `--modes=${opts.mode}`,
+        '--dedupe-artwork',
+        `--titles=${titles.join(',')}`,
+        `--limit=${opts.maxWorks}`,
+      ];
+      if (opts.dryRun) scriptArgs.push('--dry-run');
 
-    const combined = `${result.stdout || ''}\n${result.stderr || ''}`;
-    const hitFreeBudget =
-      combined.includes('Free key budget reached') ||
-      combined.includes('Quota exhausted on free key');
+      console.log(`[${locale}] Running: node ${scriptArgs.join(' ')}`);
+      const result = spawnSync(process.execPath, scriptArgs, {
+        env: childEnv,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
 
-    if (hitFreeBudget) {
-      budgetStopped = true;
-      lines.push('- Result: Reached daily Gemini free-tier quota and stopped safely (remaining items continue tomorrow).');
+      const prefix = 'NARRATION_RUN_REPORT ';
+      const outputLines = (result.stdout || '').trimEnd().split(/\r?\n/);
+      const reportLine = outputLines.findLast(line => line.startsWith(prefix));
+      const runReport = reportLine ? JSON.parse(reportLine.slice(prefix.length)) : null;
+      console.log(outputLines.filter(line => !line.startsWith(prefix)).join('\n'));
+      if (result.stderr) process.stderr.write(result.stderr);
+
+      lines.push(...summarizeBatch(titles, runReport));
+      completed += runReport?.completed ?? 0;
+      if (runReport) {
+        childEnv.NARRATION_GEMINI_FREE_REQUESTS = String(runReport.freeRequests);
+        childEnv.NARRATION_GEMINI_LAST_REQUEST_AT = String(runReport.lastRequestAt);
+      }
+      if (runReport?.budgetStopped) {
+        budgetStopped = true;
+        lines.push('- Result: Reached daily Gemini free-tier quota and stopped safely (remaining items continue tomorrow).');
+      }
+
+      if (result.status !== 0 || (!opts.dryRun && !runReport)) {
+        lines.push(`- Result: Batch failed (exit code: ${result.status ?? 'unavailable'}).`);
+        failed = true;
+        break;
+      }
+
       lines.push('');
-      continue;
     }
-
-    if (result.status !== 0) {
-      lines.push(`- Result: Exited with code ${result.status}`);
-      appendSummary(opts.summaryOut, lines.join('\n'));
-      process.exit(result.status || 1);
-    }
-
-    lines.push(`- Result: Completed batch for \`${locale}\` (${opts.dryRun ? 'dry-run' : 'uploaded to R2'}).`);
-    lines.push('');
+  } catch (err) {
+    failed = true;
+    lines.push('- Result: Could not finish the upgrade run. See the job log.');
+    console.error('Daily Gemini TTS upgrade error:', err?.message || err);
   }
 
+  lines.push(`\n**Total upgraded: ${completed}**`);
+  if (!opts.dryRun && completed === 0) {
+    lines.push('**Failed: No upgrades completed.**');
+    console.error('Daily Gemini free-tier TTS upgrade: no upgrades completed.');
+  }
   appendSummary(opts.summaryOut, lines.join('\n'));
-  console.log('\nDaily Gemini free-tier TTS upgrade finished safely.');
+  process.exitCode = dailyExitCode({ dryRun: opts.dryRun, completed, failed });
 }
 
-main().catch(err => {
-  console.error('Daily Gemini TTS upgrade error:', err?.message || err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}
