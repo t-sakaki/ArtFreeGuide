@@ -23,6 +23,7 @@ import {
 import {
   appendPromotionHistory,
   getTtsTier,
+  parseGoodFeedbackWeight,
   parseNarrationR2Key,
   resolveVoiceDisplayName,
   scoreNarrationUpgradePriority,
@@ -32,6 +33,7 @@ import {
 } from '@/lib/narrationAdmin';
 import { composeGuideModeText, type ExplanationMode, type GuideParts } from '@/lib/narrationText';
 import { PLAYLISTS } from '@/lib/playlists';
+import { createServiceClient } from '@/lib/supabase';
 
 interface D1Prepared {
   bind(...values: unknown[]): D1Prepared;
@@ -71,6 +73,40 @@ interface GuideRow {
 interface FeedbackRow {
   title: string;
   cnt: number;
+}
+
+interface GoodFeedbackRow {
+  title: string;
+  comment?: string;
+}
+
+const HISTORY_SAMPLE_LIMIT = 5000;
+
+/**
+ * Counts total plays per canonical title from Supabase `viewing_history`.
+ * Fails open to an empty map if Supabase is unconfigured or unavailable so D1/R2 admin stays usable.
+ */
+async function loadPlayCountsByTitle(): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  try {
+    const supabase = createServiceClient();
+    const { data, error } = await supabase
+      .from('viewing_history')
+      .select('artworks(title)')
+      .limit(HISTORY_SAMPLE_LIMIT);
+    if (error || !Array.isArray(data)) return counts;
+
+    for (const row of data as Array<{ artworks?: { title?: string } | { title?: string }[] | null }>) {
+      const artwork = Array.isArray(row.artworks) ? row.artworks[0] : row.artworks;
+      const rawTitle = artwork?.title?.trim();
+      if (!rawTitle) continue;
+      const key = canonicalName(catalogueTitle(rawTitle));
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  } catch {
+    // Graceful fallback when Supabase is unavailable
+  }
+  return counts;
 }
 
 async function getBindings() {
@@ -188,8 +224,8 @@ export async function GET(req: Request) {
     const limitParam = Number.parseInt(url.searchParams.get('limit') || '200', 10);
     const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(500, limitParam)) : 200;
 
-    // 1. Load guides and negative feedback counts from D1
-    const [guidesRes, feedbackRes, r2Keys] = await Promise.all([
+    // 1. Load guides, negative/positive feedback from D1, play counts from Supabase, and R2 keys
+    const [guidesRes, feedbackRes, goodFeedbackRes, playCountsByTitle, r2Keys] = await Promise.all([
       db
         .prepare('SELECT cache_key, title, artist, payload, updated_at FROM artwork_guides ORDER BY updated_at DESC')
         .all<GuideRow>(),
@@ -197,6 +233,11 @@ export async function GET(req: Request) {
         .prepare("SELECT title, COUNT(*) AS cnt FROM guide_feedback WHERE kind IN ('bad', 'bug') GROUP BY title")
         .all<FeedbackRow>()
         .catch(() => ({ results: [] as FeedbackRow[] })),
+      db
+        .prepare("SELECT title, comment FROM guide_feedback WHERE kind = 'good'")
+        .all<GoodFeedbackRow>()
+        .catch(() => ({ results: [] as GoodFeedbackRow[] })),
+      loadPlayCountsByTitle(),
       listAllR2Keys(audio, `narration/${narrationEnv}/`),
     ]);
 
@@ -204,6 +245,12 @@ export async function GET(req: Request) {
     for (const row of feedbackRes.results ?? []) {
       const key = canonicalName(catalogueTitle(row.title));
       feedbackByTitle.set(key, (feedbackByTitle.get(key) ?? 0) + Number(row.cnt || 0));
+    }
+
+    const likesByTitle = new Map<string, number>();
+    for (const row of goodFeedbackRes.results ?? []) {
+      const key = canonicalName(catalogueTitle(row.title));
+      likesByTitle.set(key, (likesByTitle.get(key) ?? 0) + parseGoodFeedbackWeight(row.comment));
     }
 
     // 2. Index R2 keys by artworkId + contentHash for the requested locale/mode
@@ -241,6 +288,8 @@ export async function GET(req: Request) {
       contentHash: string;
       inTour: boolean;
       feedbackCount: number;
+      playCount: number;
+      likeCount: number;
     }[] = [];
 
     for (const row of guidesRes.results ?? []) {
@@ -266,6 +315,8 @@ export async function GET(req: Request) {
         contentHash,
         inTour: TOUR_TITLES.has(canonicalTitle),
         feedbackCount: feedbackByTitle.get(canonicalTitle) ?? 0,
+        playCount: playCountsByTitle.get(canonicalTitle) ?? 0,
+        likeCount: likesByTitle.get(canonicalTitle) ?? 0,
       });
     }
 
@@ -357,6 +408,8 @@ export async function GET(req: Request) {
         isStale,
         inTour: entry.inTour,
         feedbackCount: entry.feedbackCount,
+        playCount: entry.playCount,
+        likeCount: entry.likeCount,
       });
 
       const item: NarrationAdminItem = {
@@ -376,6 +429,8 @@ export async function GET(req: Request) {
         staleVersionCount,
         inTour: entry.inTour,
         feedbackCount: entry.feedbackCount,
+        playCount: entry.playCount,
+        likeCount: entry.likeCount,
         priorityScore: scored.priorityScore,
         upgradeReasons: scored.upgradeReasons,
         needsGeminiUpgrade: scored.needsGeminiUpgrade,
@@ -392,6 +447,8 @@ export async function GET(req: Request) {
 
     const filtered = items.filter(item => {
       if (statusFilter === 'needs_upgrade' && !item.needsGeminiUpgrade) return false;
+      if (statusFilter === 'engaged' && item.playCount === 0 && item.likeCount === 0 && item.feedbackCount === 0)
+        return false;
       if (statusFilter === 'missing' && item.status !== 'missing') return false;
       if (statusFilter === 'stale' && item.status !== 'stale') return false;
       if (statusFilter === 'low-tier' && item.status !== 'low-tier') return false;

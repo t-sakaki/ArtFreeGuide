@@ -2,12 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   appendPromotionHistory,
   getTtsTier,
+  parseGoodFeedbackWeight,
   parseNarrationR2Key,
   resolveVoiceDisplayName,
   scoreNarrationUpgradePriority,
   summarizeNarrationItems,
   type NarrationAdminItem,
 } from './narrationAdmin';
+
+describe('parseGoodFeedbackWeight', () => {
+  it('parses hearts:N bursts and defaults plain good rows to 1', () => {
+    expect(parseGoodFeedbackWeight('hearts:5')).toBe(5);
+    expect(parseGoodFeedbackWeight('')).toBe(1);
+    expect(parseGoodFeedbackWeight(null)).toBe(1);
+  });
+});
 
 describe('resolveVoiceDisplayName', () => {
   it('prefers explicit voiceName, falls back to known map, then raw voiceId', () => {
@@ -72,6 +81,28 @@ describe('scoreNarrationUpgradePriority', () => {
 
     expect(low.needsGeminiUpgrade).toBe(false);
     expect(low.status).toBe('ready');
+  });
+
+  it('boosts Web Speech works that have plays and likes over unplayed works', () => {
+    const played = scoreNarrationUpgradePriority({
+      activeTier: 0,
+      isStale: false,
+      inTour: false,
+      feedbackCount: 0,
+      playCount: 10,
+      likeCount: 4,
+    });
+    const unplayed = scoreNarrationUpgradePriority({
+      activeTier: 0,
+      isStale: false,
+      inTour: false,
+      feedbackCount: 0,
+      playCount: 0,
+      likeCount: 0,
+    });
+    expect(played.priorityScore).toBeGreaterThan(unplayed.priorityScore);
+    expect(played.upgradeReasons).toEqual(['popular', 'liked', 'missing']);
+    expect(played.needsGeminiUpgrade).toBe(true);
   });
 
   it('marks tier 1 tracks as low-tier needing upgrade', () => {
@@ -141,6 +172,8 @@ describe('summarizeNarrationItems', () => {
       staleVersionCount: 0,
       inTour: true,
       feedbackCount: 0,
+      playCount: 5,
+      likeCount: 2,
       priorityScore: 35,
       upgradeReasons: ['tour'],
       needsGeminiUpgrade: false,

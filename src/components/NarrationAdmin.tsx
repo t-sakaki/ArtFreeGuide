@@ -13,6 +13,7 @@ import type {
 type StatusFilter =
   | 'all'
   | 'needs_upgrade'
+  | 'engaged'
   | 'missing'
   | 'stale'
   | 'low-tier'
@@ -40,6 +41,8 @@ const REASON_LABEL: Record<NarrationUpgradeReason, string> = {
   stale: '解説更新・要再生成',
   missing: '未生成',
   'low-tier': '低品質TTS',
+  popular: '再生あり',
+  liked: '高評価',
 };
 
 function formatDuration(ms: number): string {
@@ -249,6 +252,7 @@ function NarrationPanel({ session }: { session: Session }) {
           className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
         >
           <option value="needs_upgrade">日次Gemini置換候補（優先順）</option>
+          <option value="engaged">再生・評価あり</option>
           <option value="all">すべて</option>
           <option value="missing">未生成 (Web Speech)</option>
           <option value="stale">解説更新・要再生成</option>
@@ -348,6 +352,16 @@ function NarrationPanel({ session }: { session: Session }) {
                 </div>
 
                 <div className="flex items-center gap-3 text-xs text-slate-400 shrink-0">
+                  {item.playCount > 0 && (
+                    <span title="再生回数" className="text-sky-300">
+                      ▶ {item.playCount}回
+                    </span>
+                  )}
+                  {item.likeCount > 0 && (
+                    <span title="いいね / ハート数" className="text-rose-300">
+                      ♥ {item.likeCount}
+                    </span>
+                  )}
                   <span title="優先度スコア">優先度 {item.priorityScore}</span>
                   <span>{isOpen ? '▲' : '▼'}</span>
                 </div>

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { denyAdmin, mockGetCloudflareContext } = vi.hoisted(() => ({
+const { denyAdmin, mockGetCloudflareContext, mockCreateServiceClient } = vi.hoisted(() => ({
   denyAdmin: vi.fn(),
   mockGetCloudflareContext: vi.fn(),
+  mockCreateServiceClient: vi.fn(),
 }));
 
 vi.mock('@/lib/adminAuth', () => ({ denyAdmin }));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: mockGetCloudflareContext }));
+vi.mock('@/lib/supabase', () => ({ createServiceClient: mockCreateServiceClient }));
 vi.mock('@/lib/guideText', () => ({ sanitizeGuideText: (s: string) => s }));
 vi.mock('@/lib/i18n', () => ({
   DEFAULT_LOCALE: 'ja',
@@ -72,10 +74,24 @@ function createFakeR2(initial: Record<string, string>) {
 beforeEach(() => {
   vi.resetAllMocks();
   denyAdmin.mockResolvedValue(null);
+  mockCreateServiceClient.mockReturnValue({
+    from: () => ({
+      select: () => ({
+        limit: async () => ({
+          data: [
+            { artworks: { title: 'モナ・リザ' } },
+            { artworks: { title: 'モナ・リザ' } },
+            { artworks: { title: 'ひまわり' } },
+          ],
+          error: null,
+        }),
+      }),
+    }),
+  });
 });
 
 describe('/api/admin/narration', () => {
-  it('lists guides with R2 version info and upgrade priority', async () => {
+  it('lists guides with R2 version info, play counts, likes, and upgrade priority', async () => {
     const manifest = JSON.stringify({
       version: 1,
       artworkId: 'sunflowers',
@@ -123,6 +139,11 @@ describe('/api/admin/narration', () => {
               ],
             };
           }
+          if (sql.includes("kind = 'good'")) {
+            return {
+              results: [{ title: 'モナ・リザ', comment: 'hearts:3' }],
+            };
+          }
           return { results: [{ title: 'ひまわり', cnt: 1 }] };
         }),
       })),
@@ -139,11 +160,14 @@ describe('/api/admin/narration', () => {
     expect(data.summary.lowTierCount).toBe(1);
     expect(data.summary.missingCount).toBe(1);
     expect(data.summary.needsUpgradeCount).toBe(2);
-    // ひまわり has feedback (+50) + tour (+35) + low-tier (+20) = 105 > モナ・リザ (+25)
     expect(data.items[0].artworkId).toBe('sunflowers');
+    expect(data.items[0].playCount).toBe(1);
     expect(data.items[0].activeVersion.provider).toBe('edge-tts');
     expect(data.items[1].artworkId).toBe('mona-lisa');
     expect(data.items[1].status).toBe('missing');
+    expect(data.items[1].playCount).toBe(2);
+    expect(data.items[1].likeCount).toBe(3);
+    expect(data.items[1].upgradeReasons).toEqual(['popular', 'liked', 'missing']);
   });
 
   it('promotes a coexisting version, records history, and prevents deleting the active version', async () => {
