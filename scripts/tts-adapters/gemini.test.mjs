@@ -59,8 +59,16 @@ describe('Gemini narration key isolation', () => {
     const result = await geminiAdapter.synthesize(job, { repoRoot, helpers, geminiKeyContext: { activeTier: 'free' } });
     expect(result).toMatchObject({ status: 'error', keyTier: 'free', quotaExhausted: true });
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0][0]).toContain('test-free');
-    expect(fetch.mock.calls[0][0]).not.toContain('test-primary');
+    const [url, request] = fetch.mock.calls[0];
+    expect(new URL(url).search).toBe('');
+    expect(request.headers['x-goog-api-key']).toBe('test-free');
+  });
+
+  it('redacts an echoed key from errors reported to the runner', async () => {
+    vi.stubEnv('GEMINI_API_KEY_FREE', 'test-free');
+    fetch.mockResolvedValueOnce({ ok: false, status: 403, text: async () => 'rejected test-free' });
+    const result = await geminiAdapter.synthesize(job, { repoRoot, helpers });
+    expect(result.error).toBe('rejected [redacted]');
   });
 
   it('allows an explicit primary run to fall back to the free key on quota errors', async () => {

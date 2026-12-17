@@ -111,6 +111,7 @@ jobs:
 
       - name: Run daily Gemini free-tier TTS upgrade
         env:
+          GEMINI_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL }}
           BASE_URL: ${{ vars.PRODUCTION_BASE_URL || 'https://art-free-guide.taira-sakakibara.workers.dev' }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           GEMINI_API_KEY_FREE: ${{ secrets.GEMINI_API_KEY_FREE }}

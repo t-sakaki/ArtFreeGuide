@@ -53,7 +53,7 @@ describe('getTtsTier', () => {
     expect(getTtsTier('web-speech')).toBe(0);
     expect(getTtsTier('edge-tts')).toBe(1);
     expect(getTtsTier('cloudflare-ai')).toBe(1);
-    expect(getTtsTier('gemini', 'gemini-2.5-flash-preview-tts')).toBe(2);
+    expect(getTtsTier('gemini', 'gemini-3.8-flash-lite-tts')).toBe(2);
     expect(getTtsTier('azure')).toBe(2);
     expect(getTtsTier('elevenlabs', 'eleven_v4')).toBe(3);
   });
