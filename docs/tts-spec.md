@@ -67,7 +67,7 @@ narration/{NARRATION_ENV}/{artworkId}/{locale}/{mode}/{contentHash}/{voiceConfig
   "contentHash": "a1b2c3d4e5f60718",
   "voiceConfigHash": "9f8e7d6c5b4a3210",
   "provider": "gemini",
-  "modelId": "gemini-2.5-flash-preview-tts",
+  "modelId": "gemini-3.8-flash-lite-tts",
   "voiceId": "Kore",
   "outputFormat": "ogg_opus_48000",
   "durationMs": 142300,
@@ -205,12 +205,14 @@ CREATE INDEX IF NOT EXISTS idx_narration_tracks_tier
 - `--sync-d1`: R2 上の既存マニフェスト・`latest.json` をスキャンして D1 `narration_tracks` を一括同期する。
 
 ### 7.3 日次 Gemini 無料枠アップグレード Cron（実装済み）
+- **音声モデル**: 既定は `gemini-3.8-flash-lite-tts`。切り替えるときは GitHub Actions の Repository Variable `GEMINI_TTS_MODEL`（ローカルでは同名のプロセス環境変数）だけを設定する。未設定・空白ならアダプターの既定値を使う。解説生成用の `GEMINI_MODEL` とは別。直接実行時は `--model-<言語>` → `--model-id` → `GEMINI_TTS_MODEL` → 既定の順で優先する。
+- **再開と品質**: モデル名は `voiceConfigHash` に入るため、旧モデルの途中音声は混ざらない。同じ設定であれば保存済みの段落から再開できる。日本語の作品名・作家名の読み、段落のつなぎ目での声色や速度、文節ハイライトのずれを確認する。詳細は[生成単位と予算](tts-generation-units.md)と[Googleの移行ガイド](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-lite-tts#migration-guide)を参照。
 - **ランナー**: [`scripts/daily_gemini_tts_upgrade.mjs`](../scripts/daily_gemini_tts_upgrade.mjs)
 - **ワークフロー**: [`.github/workflows/daily-gemini-tts-upgrade.yml`](../.github/workflows/daily-gemini-tts-upgrade.yml)（毎日 18:00 UTC = 03:00 JST 自動実行、`workflow_dispatch` で手動・dry-run 実行可）
 - **仕組み**:
   1. `GET /api/admin/narration?status=needs_upgrade` から管理画面と同一の優先度スコア順（不満報告 > ツアー > 解説更新による陳腐化 > 未生成 > Tier 1 低品質）で候補作品を取得。
   2. 子プロセスから有料キー（`GEMINI_API_KEY` / `GOOGLE_AI_API_KEY`）を明示的に除外し、**`GEMINI_API_KEY_FREE` のみ＋`--key-tier=free`** で `scripts/pregenerate_narration.mjs` を実行。
-  3. 1日の無料枠上限（RPD 10 / 429 `RESOURCE_EXHAUSTED`）に達した時点で安全停止し、正常終了（exit code 0）。残りは翌日の Cron で自動継続される。
+  3. 1実行あたり全言語で共有する上限10リクエスト、または429で安全停止する。上限はプロジェクトの無料割当を保証しない。Summary の Upgraded は完了実績のみ。ライブ実行で `completed=0` なら終了コード1を返す。
 - **必要な GitHub Actions Secrets**（名前は workflow `env:` とスクリプトの `process.env.*` で一致済み）:
 
   | Secret 名 | 用途 | 値の入手先 |

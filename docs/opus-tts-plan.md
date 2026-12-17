@@ -54,7 +54,7 @@ narration/{NARRATION_ENV}/{artworkId}/{locale}/{mode}/{contentHash}/{voiceConfig
 - `scripts/pregenerate_narration.mjs` supports pluggable adapters via `--provider=<name>` and per-locale overrides (`--provider-<loc>=<name>`, `--voice-<loc>=<id>` or comma-separated pool `--voice-<loc>=id1,id2`, `--model-<loc>=<id>`):
   - `elevenlabs` (`scripts/tts-adapters/elevenlabs.mjs`): `/with-timestamps` + automatic chunking above 9,000 chars.
   - `azure` (`scripts/tts-adapters/azure.mjs`): Azure AI Speech SSML (`ogg-48khz-16bit-mono-opus`) via `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION` (adapter retained for reference; Azure AI Speech is not enabled in this project).
-  - `gemini` (`scripts/tts-adapters/gemini.mjs`): Gemini Flash TTS (`gemini-2.5-flash-preview-tts`) via `GEMINI_API_KEY` (or `GOOGLE_AI_API_KEY`), transcoded + concatenated to Ogg/Opus via `ffmpeg`.
+  - `gemini` (`scripts/tts-adapters/gemini.mjs`): Gemini 3.8 Flash-Lite TTS (`gemini-3.8-flash-lite-tts`) via `GEMINI_API_KEY_FREE` in free mode, transcoded + concatenated to Ogg/Opus via `ffmpeg`.
 - Because `voiceConfigHash` hashes `{ provider, modelId, voiceId, outputFormat, voiceSettings }`, multiple providers coexist in R2 and `latest.json` switches the active voice per `(artworkId, locale, mode, contentHash)` without redeploying the worker.
 
 ### ElevenLabs Creator Completion & Production Promotion (2026-11-18)
@@ -94,7 +94,7 @@ Key usage is logged only as `[key:free]` / `[key:primary]` tier labels — never
 | Provider / Model | Tier / Quota | Japanese Quality & Voices | Timestamps / Alignment | Status in ArtFreeGuide |
 |---|---|---|---|---|
 | **ElevenLabs (`eleven_v4`, paid archive)** | 209 tracks cached in R2 (Creator complete; Free tier = 10k credits/mo, non-commercial) | `EIKO` / `Takashi` (`ja`), `George` (`en`) | Native character-level alignment | **Archive retained in production R2; new synthesis stopped** |
-| **Gemini Flash TTS (`gemini-2.5-flash-preview-tts`)** | Google AI Studio quota via `GEMINI_API_KEY` | Multilingual (`Kore`, `Puck`, `Aoede`, `Charon`), transcoded to Ogg/Opus via `ffmpeg` | Segment-by-segment duration timings (`buildSegmentTimingsFromDurations`) | **Primary choice for post-Creator expansion (`--provider=gemini`)** |
+| **Gemini 3.8 Flash-Lite TTS (`gemini-3.8-flash-lite-tts`)** | Verified unbilled project via `GEMINI_API_KEY_FREE` in free mode | Multilingual (`Kore`, `Puck`, `Aoede`, `Charon`), transcoded to Ogg/Opus via `ffmpeg` | Measured paragraph durations apportioned to highlights (`buildSegmentTimingsFromDurations`) | **Primary choice for post-Creator expansion (`--provider=gemini`)** |
 | **Web Speech API (Client Fallback)** | Unlimited ($0) | Device-dependent | Native utterance `onend` per segment | **Always active zero-cost fallback for uncached works, Q&A, Safari `< 18.4`** |
 | **Azure AI Speech (Neural TTS, F0)** | 500k chars/mo free (`F0`) | `Nanami`, `Keita`, etc. | Native `WordBoundary` / `SentenceBoundary` | Adapter implemented, **not enabled** |
 
@@ -117,11 +117,18 @@ unverified primary key into `GEMINI_API_KEY_FREE` to bypass the check.
    `--skip-existing-latest --check-env=production` (R2 reads can take time).
 4. After billing and model availability are confirmed, generate one staging
    track with `--key-tier=free --limit=1 --max-chars=3000`, listen and verify
-   `/api/narration` plus its audio URL. A track may need more than 10 segment
+   `/api/narration` plus its audio URL. A track may need more than 10 paragraph
    requests and stop before completion. The cap is per run, not a daily ledger.
 5. Human review and production promotion follow staging verification. This
    session does not perform production promotion.
 
-The adapter retains `gemini-2.5-flash-preview-tts` and its `generateContent`
-request schema. Newer Gemini TTS models can require a different API/schema;
-do not switch model IDs blindly. See the [official TTS guide](https://ai.google.dev/gemini-api/docs/speech-generation).
+### Gemini 3.8 migration (Refs #199)
+The adapter uses REST `v1beta` `generateContent` with a single prebuilt voice.
+Supply **only** the transcript in each paragraph. Directions belong in the
+part's `speech_metadata.style` if needed; no delivery instructions are sent.
+Unary 3.8 returns a WAV container by default. Pass it intact to ffmpeg; force
+raw 16-bit input only when the response explicitly identifies PCM/L16.
+Set `GEMINI_TTS_MODEL` for a compatible replacement (see [configuration, §7.3](tts-spec.md)).
+See Google's [migration notes](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-lite-tts#migration-guide),
+[GenerateContent reference](https://ai.google.dev/api/generate-content) and
+[speech formats](https://ai.google.dev/gemini-api/docs/speech-generation#audio-output-formats).

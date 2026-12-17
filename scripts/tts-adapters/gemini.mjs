@@ -68,12 +68,12 @@ function resolveGeminiKeyConfig(repoRoot) {
 }
 
 async function synthesizeGeminiSegment({ text, voiceId, modelId, apiKey, signal }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`;
   let res;
   try {
     res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [
           {
@@ -101,7 +101,7 @@ async function synthesizeGeminiSegment({ text, voiceId, modelId, apiKey, signal 
       httpStatus: 0,
       fatal: false,
       quotaExhausted: false,
-      error: err?.message || String(err),
+      error: String(err?.message || err).replaceAll(apiKey, '[redacted]'),
     };
   }
 
@@ -114,7 +114,7 @@ async function synthesizeGeminiSegment({ text, voiceId, modelId, apiKey, signal 
       httpStatus: res.status,
       fatal,
       quotaExhausted,
-      error: errBody.slice(0, 400),
+      error: errBody.replaceAll(apiKey, '[redacted]').slice(0, 400),
     };
   }
 
@@ -131,16 +131,19 @@ async function synthesizeGeminiSegment({ text, voiceId, modelId, apiKey, signal 
   }
 
   const rawBuf = Buffer.from(inline.data, 'base64');
-  const mimeType = String(inline.mimeType || 'audio/L16;rate=24000');
+  // Gemini 3.8 unary generateContent returns a complete WAV, not raw PCM.
+  // Let ffmpeg read its RIFF header; only force s16le for explicit PCM.
+  const mimeType = String(inline.mimeType || 'audio/wav');
+  const mediaType = mimeType.split(';', 1)[0].trim().toLowerCase();
   let opusBuf;
-  if (mimeType.toLowerCase().includes('l16') || mimeType.toLowerCase().includes('pcm')) {
+  if (['audio/l16', 'audio/pcm', 'audio/x-pcm'].includes(mediaType)) {
     const rate = parsePcmRate(mimeType);
     opusBuf = transcodeToOggOpus(rawBuf, {
       inputArgs: ['-f', 's16le', '-ar', String(rate), '-ac', '1'],
       inputExt: 'pcm',
     });
   } else {
-    opusBuf = transcodeToOggOpus(rawBuf, { inputExt: 'bin' });
+    opusBuf = transcodeToOggOpus(rawBuf, { inputExt: mediaType === 'audio/wav' ? 'wav' : 'bin' });
   }
 
   return { ok: true, opusBuf };
@@ -148,7 +151,9 @@ async function synthesizeGeminiSegment({ text, voiceId, modelId, apiKey, signal 
 
 export const geminiAdapter = {
   id: 'gemini',
-  defaultModelId: 'gemini-2.5-flash-preview-tts',
+  get defaultModelId() {
+    return process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-3.8-flash-lite-tts';
+  },
   defaultOutputFormat: 'opus_48000_64',
   defaultVoiceSettings: {},
   defaultVoiceByLocale: {
