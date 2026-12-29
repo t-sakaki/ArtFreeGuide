@@ -105,6 +105,16 @@ describe('scoreNarrationUpgradePriority', () => {
     expect(played.needsGeminiUpgrade).toBe(true);
   });
 
+  it('keeps current tier 2 and 3 tracks out of free-tier upgrades even with feedback', () => {
+    for (const activeTier of [2, 3] as const) {
+      const result = scoreNarrationUpgradePriority({
+        activeTier, isStale: false, inTour: true, feedbackCount: 5,
+      });
+      expect(result.needsGeminiUpgrade).toBe(false);
+      expect(result.upgradeReasons).toContain('feedback');
+    }
+  });
+
   it('marks tier 1 tracks as low-tier needing upgrade', () => {
     const res = scoreNarrationUpgradePriority({
       activeTier: 1,

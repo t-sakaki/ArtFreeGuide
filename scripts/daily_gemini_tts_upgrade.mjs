@@ -24,6 +24,7 @@
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { dailyCandidateItems, validateCandidateSlots, verifyCompletedCandidates, requiresPromotionReview } from './daily_tts_selection.mjs';
 
 function parseArgs(argv) {
   const opts = {
@@ -57,15 +58,17 @@ function parseArgs(argv) {
   return opts;
 }
 
-async function fetchUpgradeCandidates({ baseUrl, token, env, locale, mode, limit }) {
+async function fetchUpgradeCandidates({ baseUrl, token, env, locale, mode, limit, status = 'needs_upgrade', artworkIds = [] }) {
   const qs = new URLSearchParams({
     env,
     locale,
     mode,
-    status: 'needs_upgrade',
+    status,
+    strict_r2: '1',
     limit: String(limit),
     token,
   });
+  if (artworkIds.length) qs.set('artwork_ids', artworkIds.join(','));
   const url = `${baseUrl.replace(/\/+$/, '')}/api/admin/narration?${qs.toString()}`;
   const res = await fetch(url, {
     headers: { Accept: 'application/json' },
@@ -100,8 +103,8 @@ export function summarizeBatch(titles, runReport) {
   ];
 }
 
-export function dailyExitCode({ dryRun, completed, failed }) {
-  return failed || (!dryRun && completed === 0) ? 1 : 0;
+export function dailyExitCode({ dryRun, completed, failed, allCaughtUp = false }) {
+  return failed || (!dryRun && completed === 0 && !allCaughtUp) ? 1 : 0;
 }
 
 async function main() {
@@ -144,6 +147,7 @@ async function main() {
   let budgetStopped = false;
   let completed = 0;
   let failed = false;
+  let allCaughtUp = true;
   childEnv.NARRATION_GEMINI_FREE_REQUESTS = '0';
   childEnv.NARRATION_GEMINI_LAST_REQUEST_AT = '0';
 
@@ -163,23 +167,41 @@ async function main() {
         env: opts.env,
         locale,
         mode: opts.mode,
-        limit: opts.maxWorks,
+        // Older Worker versions may still return Tier 2 feedback items.
+        // Read enough to filter those before applying the requested limit.
+        limit: 500,
       });
 
       const summary = data.summary || {};
-      const candidates = Array.isArray(data.items) ? data.items : [];
+      const rawCandidates = data.items;
+      const eligible = dailyCandidateItems(rawCandidates);
+      const promotionReview = eligible.filter(requiresPromotionReview);
+      const candidates = eligible.filter(item => !requiresPromotionReview(item)).slice(0, opts.maxWorks);
+      if (rawCandidates.length < Number(data.count || 0) && candidates.length < opts.maxWorks) {
+        throw new Error('Candidate response was truncated before the requested Tier 0/1 works could be found.');
+      }
       lines.push(`### Locale \`${locale}\``);
       lines.push(
         `- Total works: **${summary.totalWorks ?? 0}** | Needs upgrade: **${summary.needsUpgradeCount ?? candidates.length}** (missing: ${summary.missingCount ?? 0}, stale: ${summary.staleCount ?? 0}, low-tier: ${summary.lowTierCount ?? 0})`,
       );
 
+      if (promotionReview.length) {
+        allCaughtUp = false;
+        const names = promotionReview.map(item => item.canonicalTitle || item.title).join(', ');
+        lines.push(`- Promotion review required: **${promotionReview.length}** — ${names}`);
+        console.warn(`[${locale}] Existing inactive Gemini tracks require promotion review; not regenerating: ${names}`);
+      }
       if (candidates.length === 0) {
-        console.log(`[${locale}] No works need TTS upgrade. All caught up!`);
-        lines.push('- Status: All works are already Tier 2+ and up to date.');
+        if (!promotionReview.length) {
+          console.log(`[${locale}] No works need TTS upgrade. All caught up!`);
+          lines.push('- Status: All works are already Tier 2+ and up to date.');
+        }
         lines.push('');
         continue;
       }
 
+      allCaughtUp = false;
+      const slots = validateCandidateSlots(candidates, { requirePointerETag: true });
       const titles = candidates.map(c => c.canonicalTitle || c.title).filter(Boolean);
       console.log(`[${locale}] Top ${titles.length} upgrade candidates:`);
       lines.push(`- Candidates: **${titles.length}**`);
@@ -197,11 +219,11 @@ async function main() {
         `--env=${opts.env}`,
         '--provider=gemini',
         '--key-tier=free',
+        '--check-remote-r2',
         '--generated-by=daily-cron',
         `--locales=${locale}`,
         `--modes=${opts.mode}`,
-        '--dedupe-artwork',
-        `--titles=${titles.join(',')}`,
+        `--candidate-slots=${JSON.stringify(slots)}`,
         `--limit=${opts.maxWorks}`,
       ];
       if (opts.dryRun) scriptArgs.push('--dry-run');
@@ -220,8 +242,29 @@ async function main() {
       console.log(outputLines.filter(line => !line.startsWith(prefix)).join('\n'));
       if (result.stderr) process.stderr.write(result.stderr);
 
-      lines.push(...summarizeBatch(titles, runReport));
-      completed += runReport?.completed ?? 0;
+      let verifiedReport = runReport;
+      if (!opts.dryRun && runReport?.completed > 0) {
+        const current = await fetchUpgradeCandidates({
+          baseUrl: opts.baseUrl, token: adminToken, env: opts.env, locale,
+          mode: opts.mode, limit: 500, status: 'all',
+          artworkIds: slots.map(slot => slot.artworkId),
+        });
+        const { verified, unverified } = verifyCompletedCandidates(runReport.report, current.items || []);
+        const failedSlots = new Set(unverified);
+        verifiedReport = {
+          ...runReport,
+          completed: verified.length,
+          report: runReport.report.map(item => failedSlots.has(item)
+            ? { ...item, status: 'error', error: 'Uploaded but not active for the current guide; inspect R2 pointer/content hash.' }
+            : item),
+        };
+        if (unverified.length || verified.length !== runReport.completed) {
+          failed = true;
+          console.error('Uploaded but not verified active:', unverified.map(item => item.title).join(', '));
+        }
+      }
+      lines.push(...summarizeBatch(titles, verifiedReport));
+      completed += verifiedReport?.completed ?? 0;
       if (runReport) {
         childEnv.NARRATION_GEMINI_FREE_REQUESTS = String(runReport.freeRequests);
         childEnv.NARRATION_GEMINI_LAST_REQUEST_AT = String(runReport.lastRequestAt);
@@ -238,20 +281,22 @@ async function main() {
       }
 
       lines.push('');
+      if (failed) break;
     }
   } catch (err) {
     failed = true;
+    allCaughtUp = false;
     lines.push('- Result: Could not finish the upgrade run. See the job log.');
     console.error('Daily Gemini TTS upgrade error:', err?.message || err);
   }
 
   lines.push(`\n**Total upgraded: ${completed}**`);
-  if (!opts.dryRun && completed === 0) {
+  if (!opts.dryRun && completed === 0 && !allCaughtUp) {
     lines.push('**Failed: No upgrades completed.**');
     console.error('Daily Gemini free-tier TTS upgrade: no upgrades completed.');
   }
   appendSummary(opts.summaryOut, lines.join('\n'));
-  process.exitCode = dailyExitCode({ dryRun: opts.dryRun, completed, failed });
+  process.exitCode = dailyExitCode({ dryRun: opts.dryRun, completed, failed, allCaughtUp });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

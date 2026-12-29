@@ -53,7 +53,7 @@ function createFakeR2(initial: Record<string, string>) {
     store,
     get: vi.fn(async (key: string) => {
       const val = store.get(key);
-      return val !== undefined ? { text: async () => val } : null;
+      return val !== undefined ? { etag: 'fixture-etag', text: async () => val } : null;
     }),
     head: vi.fn(async (key: string) => (store.has(key) ? { size: store.get(key)!.length } : null)),
     put: vi.fn(async (key: string, val: string) => {
@@ -62,7 +62,7 @@ function createFakeR2(initial: Record<string, string>) {
     delete: vi.fn(async (keys: string | string[]) => {
       for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k);
     }),
-    list: vi.fn(async ({ prefix = '' }: { prefix?: string }) => ({
+    list: vi.fn(async ({ prefix = '' }: { prefix?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }> => ({
       objects: [...store.keys()]
         .filter(k => k.startsWith(prefix))
         .map(key => ({ key })),
@@ -115,6 +115,7 @@ describe('/api/admin/narration', () => {
         updatedAt: '2026-12-01T00:00:00.000Z',
       }),
       'narration/production/sunflowers/ja/standard/abcdef0123456789/1111111111111111/manifest.json': manifest,
+      'narration/production/sunflowers/ja/standard/abcdef0123456789/1111111111111111/audio.opus': 'OggS',
     });
 
     const db = {
@@ -168,6 +169,51 @@ describe('/api/admin/narration', () => {
     expect(data.items[1].playCount).toBe(2);
     expect(data.items[1].likeCount).toBe(3);
     expect(data.items[1].upgradeReasons).toEqual(['popular', 'liked', 'missing']);
+
+    const scoped = await GET(new Request('http://localhost/api/admin/narration?env=production&locale=ja&mode=standard&artwork_ids=sunflowers'));
+    expect((await scoped.json()).items.map((item: { artworkId: string }) => item.artworkId)).toEqual(['sunflowers']);
+
+    // Existing Tier 2 + historical feedback must not reenter daily selection.
+    const prefix = 'narration/production/sunflowers/ja/standard/abcdef0123456789/1111111111111111/';
+    audio.store.set(prefix + 'manifest.json', JSON.stringify({ ...JSON.parse(manifest), provider: 'gemini', modelId: 'gemini-tts' }));
+    const upgraded = await GET(new Request('http://localhost/api/admin/narration?env=production&locale=ja&mode=standard&status=needs_upgrade'));
+    expect((await upgraded.json()).items.map((item: { artworkId: string }) => item.artworkId)).toEqual(['mona-lisa']);
+
+    // A manifest/pointer without its actual audio is not a successful active track.
+    audio.store.delete(prefix + 'audio.opus');
+    const missingAudio = await GET(new Request('http://localhost/api/admin/narration?env=production&locale=ja&mode=standard&artwork_ids=sunflowers'));
+    expect((await missingAudio.json()).items[0]).toMatchObject({ activeTier: 0, activeVersion: null, needsGeminiUpgrade: true });
+
+    const strictUrl = 'http://localhost/api/admin/narration?env=production&locale=ja&mode=standard&strict_r2=1&artwork_ids=sunflowers';
+    const validStrict = await GET(new Request(strictUrl));
+    expect(validStrict.status).toBe(200);
+    expect((await validStrict.json()).items[0].latestPointerETag).toBe('fixture-etag');
+
+    // Listed objects that disappear or fail to read are ambiguous, not missing.
+    audio.get.mockRejectedValueOnce(new Error('transient pointer read error'));
+    expect((await GET(new Request(strictUrl))).status).toBe(500);
+    audio.get.mockResolvedValueOnce(null);
+    expect((await GET(new Request(strictUrl))).status).toBe(500);
+
+    const originalGet = audio.get.getMockImplementation()!;
+    audio.get.mockImplementation(async key => {
+      if (key.endsWith('/manifest.json')) throw new Error('transient manifest read error');
+      return originalGet(key);
+    });
+    expect((await GET(new Request(strictUrl))).status).toBe(500);
+    audio.get.mockImplementation(originalGet);
+    const originalManifest = audio.store.get(prefix + 'manifest.json')!;
+    audio.store.set(prefix + 'manifest.json', 'not JSON');
+    expect((await GET(new Request(strictUrl))).status).toBe(500);
+    audio.store.set(prefix + 'manifest.json', originalManifest);
+
+    // Incomplete pagination must not yield a false inventory of missing tracks.
+    audio.list.mockResolvedValueOnce({ objects: [], truncated: true });
+    expect((await GET(new Request(strictUrl))).status).toBe(500);
+    let page = 0;
+    audio.list.mockImplementation(async () => ({ objects: [], truncated: true, cursor: String(++page) }));
+    expect((await GET(new Request(strictUrl))).status).toBe(500);
+    expect(page).toBe(20);
   });
 
   it('promotes a coexisting version, records history, and prevents deleting the active version', async () => {
