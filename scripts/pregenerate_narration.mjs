@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import esbuild from 'esbuild';
 import { getTtsAdapter, listTtsProviders, resolveJobTtsConfig } from './tts-adapters/registry.mjs';
+import { validateCandidateSlots, selectCurrentCandidateJobs } from './daily_tts_selection.mjs';
 
 // Avoid Node Happy Eyeballs / NAT64 IPv6 timeouts in WSL2 environments
 dns.setDefaultResultOrder('ipv4first');
@@ -95,6 +96,7 @@ function parseArgs(argv) {
     geminiKeyTier: 'free',
     generatedBy: process.env.NARRATION_GENERATED_BY || 'manual',
     localD1Json: '',
+    candidateSlots: null,
   };
 
   for (const raw of argv) {
@@ -161,6 +163,8 @@ function parseArgs(argv) {
       opts.titles = raw.slice('--titles='.length).split(',').map(s => s.trim()).filter(Boolean);
     } else if (raw.startsWith('--concurrency=')) {
       opts.concurrency = Math.max(1, Math.min(4, Number.parseInt(raw.slice('--concurrency='.length), 10) || 1));
+    } else if (raw.startsWith('--candidate-slots=')) {
+      opts.candidateSlots = validateCandidateSlots(JSON.parse(raw.slice('--candidate-slots='.length)));
     } else if (raw.startsWith('--local-d1-json=')) {
       opts.localD1Json = raw.slice('--local-d1-json='.length).trim();
     } else if (raw === '--help' || raw === '-h') {
@@ -173,6 +177,9 @@ function parseArgs(argv) {
   }
   if (!['free', 'primary'].includes(opts.geminiKeyTier)) {
     throw new Error('Invalid --key-tier: use free or primary.');
+  }
+  if (opts.generatedBy === 'daily-cron' && !opts.candidateSlots) {
+    throw new Error('Daily cron requires exact --candidate-slots from the admin API.');
   }
   return opts;
 }
@@ -194,7 +201,8 @@ function printUsage() {
   --max-chars=<N>          Hard cap on cumulative input characters synthesized in this run
   --deadline=<ISO>         Optional hard UTC stop timestamp (e.g. 2026-12-01T00:00:00Z)
   --limit=<N>              Max number of synthesis jobs to run
-  --titles=a,b             Filter to matching titles
+  --titles=a,b             Filter to matching titles (manual runs only)
+  --candidate-slots=<json> Exact artwork/locale/mode/contentHash from daily admin API
   --concurrency=1..4       Parallelism (default: 1; capped at 2 for live synthesis)
   --check-remote-r2        Also check remote R2 for existing latest.json when local archive misses
   --skip-r2                Keep generated files locally without uploading to R2
@@ -241,16 +249,16 @@ async function loadAppModules() {
   return await import(`${pathToFileURL(tmpBundle).href}?t=${Date.now()}`);
 }
 
-function parseLocaleFromCacheKey(cacheKey) {
+function parseLocaleFromCacheKey(cacheKey, isLocale) {
   const parts = String(cacheKey || '').split('::');
   if (parts.length >= 3) {
     const tail = parts[parts.length - 1];
-    if (['ja', 'en', 'fr', 'zh', 'es'].includes(tail)) return tail;
+    if (isLocale(tail)) return tail;
   }
   return 'ja';
 }
 
-function parseGuidePayload(payload, sanitizeGuideText) {
+function parseGuidePayload(payload, sanitizeGuideText, locale, strict = false) {
   const raw = String(payload || '').trim();
   if (!raw) return null;
   let short = '';
@@ -260,7 +268,7 @@ function parseGuidePayload(payload, sanitizeGuideText) {
     let jsonString = raw;
     const firstBrace = jsonString.indexOf('{');
     const lastBrace = jsonString.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    if (!strict && firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
       jsonString = jsonString.substring(firstBrace, lastBrace + 1);
     }
     const parsed = JSON.parse(jsonString);
@@ -271,9 +279,9 @@ function parseGuidePayload(payload, sanitizeGuideText) {
     return null;
   }
   return {
-    short: sanitizeGuideText(short),
-    standard: sanitizeGuideText(standard),
-    deep: sanitizeGuideText(deep),
+    short: sanitizeGuideText(short, locale),
+    standard: sanitizeGuideText(standard, locale),
+    deep: sanitizeGuideText(deep, locale),
   };
 }
 
@@ -716,7 +724,7 @@ async function main() {
   const localeTotals = {};
 
   for (const row of rows) {
-    const locale = parseLocaleFromCacheKey(row.cache_key);
+    const locale = parseLocaleFromCacheKey(row.cache_key, helpers.isLocale);
     localeTotals[locale] = (localeTotals[locale] || 0) + 1;
     if (!opts.locales.includes(locale)) continue;
     if (opts.requireArtist && !(row.artist || '').trim()) continue;
@@ -741,10 +749,10 @@ async function main() {
       continue;
     }
 
-    const parts = parseGuidePayload(row.payload, helpers.sanitizeGuideText);
-    if (!parts || !parts.short) continue;
+    const parts = parseGuidePayload(row.payload, helpers.sanitizeGuideText, locale, Boolean(opts.candidateSlots));
+    if (!parts || (!opts.candidateSlots && !parts.short)) continue;
 
-    const artworkId = helpers.resolveNarrationArtworkId(canonicalTitle, canonicalArtist);
+    const artworkId = helpers.resolveNarrationArtworkId(row.title, row.artist || '');
     const ttsConfig = resolveJobTtsConfig(opts, locale, artworkId);
     const voiceConfigHash = helpers.computeVoiceConfigHash({
       provider: ttsConfig.provider,
@@ -842,6 +850,10 @@ async function main() {
     }
   }
 
+  const currentCandidateJobs = opts.candidateSlots
+    ? selectCurrentCandidateJobs(jobs, opts.candidateSlots)
+    : null;
+
   jobs.sort(
     (a, b) =>
       buildPriorityScore(a, opts, playlistTitleSet, helpers.canonicalName) -
@@ -849,7 +861,11 @@ async function main() {
   );
 
   let effectiveJobs = jobs;
-  if (opts.dedupeArtwork) {
+  if (opts.candidateSlots) {
+    // Selection occurs before manual priority sorting below, using the newest
+    // D1 row and the exact content hash chosen by the admin endpoint.
+    effectiveJobs = currentCandidateJobs;
+  } else if (opts.dedupeArtwork) {
     const cachedArtworkKeys = new Set();
     for (const j of jobs) {
       if (j.alreadyCached) cachedArtworkKeys.add(`${j.artworkId}:${j.locale}:${j.mode}`);
@@ -1049,6 +1065,7 @@ async function main() {
         modelId: job.modelId,
         voiceId: job.voiceId,
         contentHash: job.contentHash,
+        voiceConfigHash: job.voiceConfigHash,
         status: res.status,
         bytes: res.bytes,
         durationMs: res.durationMs,

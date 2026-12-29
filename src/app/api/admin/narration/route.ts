@@ -221,6 +221,10 @@ export async function GET(req: Request) {
     const mode: ExplanationMode = rawMode;
     const statusFilter = (url.searchParams.get('status') || 'all').trim();
     const query = (url.searchParams.get('q') || '').trim().toLowerCase();
+    const artworkIds = new Set((url.searchParams.get('artwork_ids') || '').split(',').filter(Boolean));
+    if ([...artworkIds].some(id => !isValidArtworkId(id)) || artworkIds.size > 20) {
+      return NextResponse.json({ error: 'invalid_artwork_ids' }, { status: 400 });
+    }
     const limitParam = Number.parseInt(url.searchParams.get('limit') || '200', 10);
     const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(500, limitParam)) : 200;
 
@@ -279,6 +283,7 @@ export async function GET(req: Request) {
 
     // 3. Deduplicate guides per artworkId for the target locale
     const seenArtwork = new Set<string>();
+    const availableR2Keys = new Set(r2Keys);
     const workEntries: {
       artworkId: string;
       title: string;
@@ -302,7 +307,7 @@ export async function GET(req: Request) {
       const canonicalTitle = canonicalName(catalogueTitle(row.title));
       const canonicalArtist = row.artist ? canonicalName(row.artist) : '';
       const artworkId = resolveNarrationArtworkId(row.title, row.artist || '');
-      if (seenArtwork.has(artworkId)) continue;
+      if ((artworkIds.size > 0 && !artworkIds.has(artworkId)) || seenArtwork.has(artworkId)) continue;
       seenArtwork.add(artworkId);
 
       const contentHash = computeContentHash(guideText);
@@ -351,7 +356,11 @@ export async function GET(req: Request) {
           const obj = await audio.get(m.key);
           if (!obj) continue;
           const manifest = JSON.parse(await obj.text()) as NarrationManifest;
-          if (manifest?.version !== 1) continue;
+          if (manifest?.version !== 1 || manifest.artworkId !== entry.artworkId ||
+              manifest.locale !== locale || manifest.mode !== mode ||
+              manifest.contentHash !== entry.contentHash || manifest.voiceConfigHash !== m.voiceConfigHash ||
+              !availableR2Keys.has(narrationAudioKey(narrationEnv, entry.artworkId, locale, mode,
+                entry.contentHash, m.voiceConfigHash))) continue;
           const tier = getTtsTier(manifest.provider, manifest.modelId);
           versions.push({
             voiceConfigHash: manifest.voiceConfigHash,

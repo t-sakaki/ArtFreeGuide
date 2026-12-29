@@ -194,7 +194,9 @@ export function scoreNarrationUpgradePriority(input: {
     status = 'ready';
   }
 
-  const needsGeminiUpgrade = input.activeTier < 2 || (input.feedbackCount > 0 && input.activeTier < 3);
+  // Feedback affects priority, but a current Tier 2 guide is already the target
+  // of the daily Gemini upgrade. Replacing it with the same tier would loop.
+  const needsGeminiUpgrade = input.activeTier < 2;
 
   return {
     priorityScore: score,

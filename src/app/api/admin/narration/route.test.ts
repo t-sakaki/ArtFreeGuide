@@ -115,6 +115,7 @@ describe('/api/admin/narration', () => {
         updatedAt: '2026-12-01T00:00:00.000Z',
       }),
       'narration/production/sunflowers/ja/standard/abcdef0123456789/1111111111111111/manifest.json': manifest,
+      'narration/production/sunflowers/ja/standard/abcdef0123456789/1111111111111111/audio.opus': 'OggS',
     });
 
     const db = {
@@ -168,6 +169,20 @@ describe('/api/admin/narration', () => {
     expect(data.items[1].playCount).toBe(2);
     expect(data.items[1].likeCount).toBe(3);
     expect(data.items[1].upgradeReasons).toEqual(['popular', 'liked', 'missing']);
+
+    const scoped = await GET(new Request('http://localhost/api/admin/narration?env=production&locale=ja&mode=standard&artwork_ids=sunflowers'));
+    expect((await scoped.json()).items.map((item: { artworkId: string }) => item.artworkId)).toEqual(['sunflowers']);
+
+    // Existing Tier 2 + historical feedback must not reenter daily selection.
+    const prefix = 'narration/production/sunflowers/ja/standard/abcdef0123456789/1111111111111111/';
+    audio.store.set(prefix + 'manifest.json', JSON.stringify({ ...JSON.parse(manifest), provider: 'gemini', modelId: 'gemini-tts' }));
+    const upgraded = await GET(new Request('http://localhost/api/admin/narration?env=production&locale=ja&mode=standard&status=needs_upgrade'));
+    expect((await upgraded.json()).items.map((item: { artworkId: string }) => item.artworkId)).toEqual(['mona-lisa']);
+
+    // A manifest/pointer without its actual audio is not a successful active track.
+    audio.store.delete(prefix + 'audio.opus');
+    const missingAudio = await GET(new Request('http://localhost/api/admin/narration?env=production&locale=ja&mode=standard&artwork_ids=sunflowers'));
+    expect((await missingAudio.json()).items[0]).toMatchObject({ activeTier: 0, activeVersion: null, needsGeminiUpgrade: true });
   });
 
   it('promotes a coexisting version, records history, and prevents deleting the active version', async () => {

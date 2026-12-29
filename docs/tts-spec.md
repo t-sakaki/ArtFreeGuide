@@ -211,8 +211,10 @@ CREATE INDEX IF NOT EXISTS idx_narration_tracks_tier
 - **ワークフロー**: [`.github/workflows/daily-gemini-tts-upgrade.yml`](../.github/workflows/daily-gemini-tts-upgrade.yml)（毎日 18:00 UTC = 03:00 JST 自動実行、`workflow_dispatch` で手動・dry-run 実行可）
 - **仕組み**:
   1. `GET /api/admin/narration?status=needs_upgrade` から管理画面と同一の優先度スコア順（不満報告 > ツアー > 解説更新による陳腐化 > 未生成 > Tier 1 低品質）で候補作品を取得。
-  2. 子プロセスから有料キー（`GEMINI_API_KEY` / `GOOGLE_AI_API_KEY`）を明示的に除外し、**`GEMINI_API_KEY_FREE` のみ＋`--key-tier=free`** で `scripts/pregenerate_narration.mjs` を実行。
-  3. 1実行あたり全言語で共有する上限10リクエスト、または429で安全停止する。上限はプロジェクトの無料割当を保証しない。Summary の Upgraded は完了実績のみ。ライブ実行で `completed=0` なら終了コード1を返す。
+  2. 無料枠の昇格対象は現行 contentHash の Tier 0/1 のみ。Tier 2/3 のフィードバックは管理画面で確認し、同一Tierの自動再生成はしない。現行の非採用Gemini音声が保存済みの場合は、同じ不変オブジェクトを生成し直さず昇格確認待ちとする。
+  3. 候補を作品名の部分一致ではなく `artworkId, locale, mode, contentHash` で引き渡す。D1の最新行・言語別の正規化で一致しない場合は生成前に停止する。
+  4. 子プロセスから有料キー（`GEMINI_API_KEY` / `GOOGLE_AI_API_KEY`）を明示的に除外し、**`GEMINI_API_KEY_FREE` のみ＋`--key-tier=free`** で `scripts/pregenerate_narration.mjs` を実行。
+  5. 1実行あたり全言語で共有する上限10リクエスト、または429で安全停止する。上限はプロジェクトの無料割当を保証しない。Summary の Upgraded は同一の現行 contentHash において、アップロードした voiceConfigHash の音声・manifest・latestポインタが再取得時に有効なもののみ。アップロード成功でも現行スロットに反映されなければ失敗扱い。対象が無い場合は正常終了し、対象があるのに完了0件の場合は終了コード1を返す。
 - **必要な GitHub Actions Secrets**（名前は workflow `env:` とスクリプトの `process.env.*` で一致済み）:
 
   | Secret 名 | 用途 | 値の入手先 |
