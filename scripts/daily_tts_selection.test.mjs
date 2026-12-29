@@ -13,6 +13,14 @@ describe('daily candidate selection', () => {
       .toEqual([slotKey(otherLocale), slotKey(latest)]);
   });
 
+  it('requires and preserves a verified pointer ETag for live candidates', () => {
+    expect(() => validateCandidateSlots([latest], { requirePointerETag: true })).toThrow(/pointer state/);
+    const verified = validateCandidateSlots([{ ...latest, latestPointerETag: null }], { requirePointerETag: true });
+    expect(selectCurrentCandidateJobs([latest], verified)[0].latestPointerETag).toBeNull();
+    const existing = validateCandidateSlots([{ ...latest, latestPointerETag: 'etag-1' }], { requirePointerETag: true });
+    expect(selectCurrentCandidateJobs([latest], existing)[0].latestPointerETag).toBe('etag-1');
+  });
+
   it('fails before synthesis when a guide changes after selection', () => {
     expect(() => selectCurrentCandidateJobs([latest, old], [old])).toThrow(/changed or missing/);
     expect(() => selectCurrentCandidateJobs([latest], [similarTitle])).toThrow(/changed or missing/);

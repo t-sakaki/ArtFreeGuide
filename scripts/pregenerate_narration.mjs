@@ -22,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 import esbuild from 'esbuild';
 import { getTtsAdapter, listTtsProviders, resolveJobTtsConfig } from './tts-adapters/registry.mjs';
 import { validateCandidateSlots, selectCurrentCandidateJobs } from './daily_tts_selection.mjs';
+import { listR2SlotObjects, assertNewR2Target, assertR2PointerUnchanged } from './daily_r2_guard.mjs';
 
 // Avoid Node Happy Eyeballs / NAT64 IPv6 timeouts in WSL2 environments
 dns.setDefaultResultOrder('ipv4first');
@@ -181,6 +182,10 @@ function parseArgs(argv) {
   if (opts.generatedBy === 'daily-cron' && !opts.candidateSlots) {
     throw new Error('Daily cron requires exact --candidate-slots from the admin API.');
   }
+  if (opts.generatedBy === 'daily-cron' && !opts.dryRun && !opts.skipR2) {
+    if (!opts.checkRemoteR2) throw new Error('Daily cron requires --check-remote-r2.');
+    opts.candidateSlots = validateCandidateSlots(opts.candidateSlots, { requirePointerETag: true });
+  }
   return opts;
 }
 
@@ -204,7 +209,7 @@ function printUsage() {
   --titles=a,b             Filter to matching titles (manual runs only)
   --candidate-slots=<json> Exact artwork/locale/mode/contentHash from daily admin API
   --concurrency=1..4       Parallelism (default: 1; capped at 2 for live synthesis)
-  --check-remote-r2        Also check remote R2 for existing latest.json when local archive misses
+  --check-remote-r2        Daily: verify exact slot and pointer before synth/upload; manual: check cached audio
   --skip-r2                Keep generated files locally without uploading to R2
   --confirm-budget         Required for live ElevenLabs synthesis if subscription lacks user_read
   --copy-to-prod           Upload local/staging archive artifacts under production prefix (no TTS calls)
@@ -321,7 +326,7 @@ function remoteR2Exists(key) {
   }
 }
 
-async function uploadR2FileAsync(key, localPath, contentType, cacheControl) {
+async function uploadR2FileAsync(key, localPath, contentType, cacheControl, { maxAttempts = 3 } = {}) {
   const existingNodeOpts = process.env.NODE_OPTIONS || '';
   const nodeOpts = existingNodeOpts.includes('--dns-result-order')
     ? existingNodeOpts
@@ -342,13 +347,13 @@ async function uploadR2FileAsync(key, localPath, contentType, cacheControl) {
     '--remote',
   ];
   let lastErr;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       await execFileAsync('npx', args, { cwd: REPO_ROOT, env });
       return;
     } catch (err) {
       lastErr = err;
-      if (attempt < 3) {
+      if (attempt < maxAttempts) {
         await new Promise(r => setTimeout(r, 1500 * attempt));
       }
     }
@@ -550,6 +555,28 @@ async function copyArchiveEnvironment(opts, helpers) {
   );
 }
 
+async function checkDailyR2Target(job, opts, helpers, { beforePromotion = false } = {}) {
+  if (opts.generatedBy !== 'daily-cron' || opts.skipR2 || opts.dryRun) return;
+  const latestKey = helpers.narrationLatestKey(opts.env, job.artworkId, job.locale, job.mode, job.contentHash);
+  const versionPrefix = helpers.narrationAudioKey(opts.env, job.artworkId, job.locale, job.mode,
+    job.contentHash, job.voiceConfigHash).replace(/audio\.opus$/, '');
+  const slotPrefix = latestKey.replace(/latest\.json$/, '');
+  const objects = await listR2SlotObjects({
+    accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
+    token: process.env.CLOUDFLARE_API_TOKEN,
+    bucket: R2_BUCKET,
+    prefix: slotPrefix,
+  });
+  if (beforePromotion) {
+    assertR2PointerUnchanged(objects, { latestKey, expectedPointerETag: job.latestPointerETag });
+    if (!objects.has(versionPrefix + 'audio.opus') || !objects.has(versionPrefix + 'manifest.json')) {
+      throw new Error('Uploaded R2 artifacts could not be verified before promotion.');
+    }
+    return;
+  }
+  assertNewR2Target(objects, { latestKey, versionPrefix, expectedPointerETag: job.latestPointerETag });
+}
+
 async function synthesizeAndPersist(job, opts, helpers, extraAdapterOpts = {}) {
   const {
     narrationAudioKey,
@@ -557,6 +584,8 @@ async function synthesizeAndPersist(job, opts, helpers, extraAdapterOpts = {}) {
     narrationLatestKey,
   } = helpers;
 
+  // Verify the real R2 slot immediately before any synthesis request.
+  await checkDailyR2Target(job, opts, helpers);
   const adapter = getTtsAdapter(job.provider);
   const synth = await adapter.synthesize(job, {
     helpers,
@@ -666,15 +695,22 @@ async function synthesizeAndPersist(job, opts, helpers, extraAdapterOpts = {}) {
 
   if (!opts.skipR2) {
     try {
-      await uploadR2FileAsync(audioKey, audioLocal, 'audio/ogg; codecs=opus', 'public, max-age=31536000, immutable');
-      await uploadR2FileAsync(manifestKey, manifestLocal, 'application/json', 'public, max-age=31536000, immutable');
-      await uploadR2FileAsync(latestKey, latestLocal, 'application/json', 'public, max-age=300');
+      // Repeat after synthesis; an existing version or changed pointer must not
+      // be overwritten. This is not an atomic conditional PUT.
+      await checkDailyR2Target(job, opts, helpers);
+      // An unsuccessful daily PUT may actually have committed; retry on a
+      // later run only after the exact R2 slot has been inspected again.
+      const putOptions = { maxAttempts: opts.generatedBy === 'daily-cron' ? 1 : 3 };
+      await uploadR2FileAsync(audioKey, audioLocal, 'audio/ogg; codecs=opus', 'public, max-age=31536000, immutable', putOptions);
+      await uploadR2FileAsync(manifestKey, manifestLocal, 'application/json', 'public, max-age=31536000, immutable', putOptions);
+      await checkDailyR2Target(job, opts, helpers, { beforePromotion: true });
+      await uploadR2FileAsync(latestKey, latestLocal, 'application/json', 'public, max-age=300', putOptions);
     } catch (err) {
       return {
         status: 'error',
         httpStatus: 0,
-        fatal: false,
-        error: `R2 upload failed (saved locally): ${err?.message || err}`,
+        fatal: opts.generatedBy === 'daily-cron',
+        error: `R2 upload failed or deferred (saved locally): ${err?.message || err}`,
         charCost: charCost || job.charCount,
         inputChars: inputChars || job.charCount,
         audioKey,
@@ -824,7 +860,7 @@ async function main() {
         }
       }
 
-      if (!alreadyCached && opts.checkRemoteR2) {
+      if (!alreadyCached && opts.checkRemoteR2 && opts.generatedBy !== 'daily-cron') {
         alreadyCached = remoteR2Exists(manifestKey) && remoteR2Exists(audioKey);
       }
 

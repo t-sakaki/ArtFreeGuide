@@ -10,13 +10,19 @@ function artworkSlotKey({ artworkId, locale, mode }) {
   return JSON.stringify([artworkId, locale, mode]);
 }
 
-export function validateCandidateSlots(slots) {
+export function validateCandidateSlots(slots, { requirePointerETag = false } = {}) {
   if (!Array.isArray(slots) || slots.length === 0 || slots.length > 20) {
     throw new Error('Candidate slots must contain 1–20 items.');
   }
   const seen = new Set();
-  return slots.map(({ artworkId, locale, mode, contentHash }) => {
+  return slots.map(({ artworkId, locale, mode, contentHash, latestPointerETag }) => {
     const slot = { artworkId, locale, mode, contentHash };
+    if (requirePointerETag || latestPointerETag !== undefined) {
+      if (latestPointerETag !== null && (typeof latestPointerETag !== 'string' || !latestPointerETag.trim())) {
+        throw new Error('Candidate has no verified latest pointer state.');
+      }
+      slot.latestPointerETag = latestPointerETag;
+    }
     if (!/^[a-z0-9][a-z0-9-]{0,127}$/.test(artworkId || '') ||
         !/^[a-z]{2}$/.test(locale || '') ||
         !['short', 'standard', 'deep'].includes(mode) ||
@@ -41,7 +47,7 @@ export function selectCurrentCandidateJobs(jobs, slots) {
     if (!job || slotKey(job) !== slotKey(slot)) {
       throw new Error(`Candidate changed or missing: ${slot.artworkId}/${slot.locale}/${slot.mode}. No audio generated; retry with fresh candidates.`);
     }
-    return job;
+    return { ...job, latestPointerETag: slot.latestPointerETag };
   });
 }
 

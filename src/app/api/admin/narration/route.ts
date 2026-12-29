@@ -45,6 +45,7 @@ interface D1Database {
 }
 
 interface R2ObjectBody {
+  etag?: string;
   text(): Promise<string>;
 }
 
@@ -155,17 +156,29 @@ function parseGuideParts(payload: string, locale: Locale): GuideParts | null {
 
 async function listAllR2Keys(bucket: R2Bucket, prefix: string): Promise<string[]> {
   const keys: string[] = [];
+  const seenKeys = new Set<string>();
+  const seenCursors = new Set<string>();
   let cursor: string | undefined;
-  let guard = 0;
-  do {
+  for (let page = 0; page < 20; page++) {
     const res = await bucket.list({ prefix, cursor, limit: 1000 });
-    for (const obj of res.objects ?? []) {
+    if (!Array.isArray(res?.objects) || typeof res.truncated !== 'boolean') {
+      throw new Error('R2 listing incomplete or malformed.');
+    }
+    for (const obj of res.objects) {
+      if (typeof obj.key !== 'string' || !obj.key.startsWith(prefix) || seenKeys.has(obj.key)) {
+        throw new Error('R2 listing contained invalid or duplicate keys.');
+      }
+      seenKeys.add(obj.key);
       keys.push(obj.key);
     }
-    cursor = res.truncated ? res.cursor : undefined;
-    guard += 1;
-  } while (cursor && guard < 20);
-  return keys;
+    if (!res.truncated) return keys;
+    if (!res.cursor || seenCursors.has(res.cursor)) {
+      throw new Error('R2 listing truncated without a fresh cursor.');
+    }
+    seenCursors.add(res.cursor);
+    cursor = res.cursor;
+  }
+  throw new Error('R2 listing exceeded 20-page limit.');
 }
 
 async function mapWithConcurrency<T, R>(
@@ -220,6 +233,7 @@ export async function GET(req: Request) {
     }
     const mode: ExplanationMode = rawMode;
     const statusFilter = (url.searchParams.get('status') || 'all').trim();
+    const strictR2 = url.searchParams.get('strict_r2') === '1';
     const query = (url.searchParams.get('q') || '').trim().toLowerCase();
     const artworkIds = new Set((url.searchParams.get('artwork_ids') || '').split(',').filter(Boolean));
     if ([...artworkIds].some(id => !isValidArtworkId(id)) || artworkIds.size > 20) {
@@ -330,21 +344,32 @@ export async function GET(req: Request) {
       const slot = `${entry.artworkId}::${entry.contentHash}`;
       const latestKey = latestKeyBySlot.get(slot);
       let activeHash = '';
+      let latestPointerETag: string | null | undefined = latestKey ? undefined : null;
       let promotionHistory: NarrationPromotionRecord[] = [];
       if (latestKey) {
         try {
           const obj = await audio.get(latestKey);
+          if (!obj) throw new Error('Listed R2 pointer could not be read.');
           if (obj) {
             const parsed = JSON.parse(await obj.text()) as NarrationLatestPointer;
             if (parsed?.voiceConfigHash && isValidHash(parsed.voiceConfigHash)) {
               activeHash = parsed.voiceConfigHash;
+            } else {
+              throw new Error('Listed R2 pointer has invalid voiceConfigHash.');
+            }
+            if (typeof obj.etag === 'string' && obj.etag.trim()) {
+              latestPointerETag = obj.etag;
+            } else if (strictR2) {
+              throw new Error('Listed R2 pointer ETag unavailable.');
             }
             if (Array.isArray(parsed?.history)) {
               promotionHistory = parsed.history;
             }
           }
         } catch {
+          if (strictR2) throw new Error('R2 latest pointer read/validation failed; cannot derive upgrade candidates.');
           activeHash = '';
+          latestPointerETag = undefined;
           promotionHistory = [];
         }
       }
@@ -354,13 +379,15 @@ export async function GET(req: Request) {
       for (const m of manifestEntries) {
         try {
           const obj = await audio.get(m.key);
-          if (!obj) continue;
+          if (!obj) throw new Error('Listed R2 manifest could not be read.');
           const manifest = JSON.parse(await obj.text()) as NarrationManifest;
           if (manifest?.version !== 1 || manifest.artworkId !== entry.artworkId ||
               manifest.locale !== locale || manifest.mode !== mode ||
-              manifest.contentHash !== entry.contentHash || manifest.voiceConfigHash !== m.voiceConfigHash ||
-              !availableR2Keys.has(narrationAudioKey(narrationEnv, entry.artworkId, locale, mode,
-                entry.contentHash, m.voiceConfigHash))) continue;
+              manifest.contentHash !== entry.contentHash || manifest.voiceConfigHash !== m.voiceConfigHash) {
+            throw new Error('Listed R2 manifest has invalid identity.');
+          }
+          if (!availableR2Keys.has(narrationAudioKey(narrationEnv, entry.artworkId, locale, mode,
+            entry.contentHash, m.voiceConfigHash))) continue;
           const tier = getTtsTier(manifest.provider, manifest.modelId);
           versions.push({
             voiceConfigHash: manifest.voiceConfigHash,
@@ -390,7 +417,8 @@ export async function GET(req: Request) {
             isActive: manifest.voiceConfigHash === activeHash,
           });
         } catch {
-          // Ignore malformed manifests
+          if (strictR2) throw new Error('R2 manifest read/validation failed; cannot derive upgrade candidates.');
+          // The interactive admin view may still display known healthy versions.
         }
       }
 
@@ -432,6 +460,7 @@ export async function GET(req: Request) {
         contentHash: entry.contentHash,
         status: scored.status,
         activeTier,
+        latestPointerETag,
         activeVersion,
         versions,
         promotionHistory,

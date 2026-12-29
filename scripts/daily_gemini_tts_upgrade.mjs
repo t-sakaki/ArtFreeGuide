@@ -64,6 +64,7 @@ async function fetchUpgradeCandidates({ baseUrl, token, env, locale, mode, limit
     locale,
     mode,
     status,
+    strict_r2: '1',
     limit: String(limit),
     token,
   });
@@ -200,7 +201,7 @@ async function main() {
       }
 
       allCaughtUp = false;
-      const slots = validateCandidateSlots(candidates);
+      const slots = validateCandidateSlots(candidates, { requirePointerETag: true });
       const titles = candidates.map(c => c.canonicalTitle || c.title).filter(Boolean);
       console.log(`[${locale}] Top ${titles.length} upgrade candidates:`);
       lines.push(`- Candidates: **${titles.length}**`);
@@ -218,6 +219,7 @@ async function main() {
         `--env=${opts.env}`,
         '--provider=gemini',
         '--key-tier=free',
+        '--check-remote-r2',
         '--generated-by=daily-cron',
         `--locales=${locale}`,
         `--modes=${opts.mode}`,

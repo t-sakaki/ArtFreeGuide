@@ -99,6 +99,8 @@ export interface NarrationAdminItem {
   contentHash: string;
   status: NarrationCoverageStatus;
   activeTier: NarrationTier;
+  /** Raw R2 ETag of the latest pointer; null only if absent, omitted if unknown. */
+  latestPointerETag?: string | null;
   activeVersion: NarrationVersionSummary | null;
   versions: NarrationVersionSummary[];
   promotionHistory: NarrationPromotionRecord[];
