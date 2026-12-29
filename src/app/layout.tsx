@@ -1,20 +1,21 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { LOCALES } from '@/lib/i18n';
+import { AUDIENCE_COPY } from '@/lib/audienceCopy';
 import { SITE_URL } from '@/lib/site';
 import PwaRegister from './PwaRegister';
 
-const TITLE = 'ArtFreeGuide | 聴くほど賢くなるAI美術館音声ガイド';
+const TITLE = AUDIENCE_COPY.ja.documentTitle;
 
 const DESCRIPTION =
-  'AIキュレーターが贈る、聴くほど賢くなる音声ガイド。作品名を入れるか写真を撮ると、5言語の解説と見どころ案内が始まります。あなたの質問と指摘は解説に残り、次の来訪者に届きます。';
+  '作品名を入れるか写真を撮ると、音声解説と見どころ案内が始まります。美術をもっと深く、もっと身近に。あなたの質問と指摘は解説に残り、次の来訪者に届きます。';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: TITLE,
   description: DESCRIPTION,
   applicationName: 'ArtFreeGuide',
-  keywords: ['音声ガイド', '美術館', '絵画', 'AI', 'アートガイド', 'audio guide', 'museum', 'art'],
+  keywords: ['音声ガイド', '美術館', '絵画', 'アートガイド', 'audio guide', 'museum', 'art'],
   alternates: {
     canonical: '/',
     languages: Object.fromEntries(LOCALES.map(locale => [locale, `/?lang=${locale}`])),

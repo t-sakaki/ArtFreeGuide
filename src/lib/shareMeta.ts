@@ -1,36 +1,20 @@
-import { Locale } from './i18n';
+import { LOCALES, type Locale } from './i18n';
+import { AUDIENCE_COPY } from './audienceCopy';
 
-/** Copy for the card a shared link unfurls into, in the sharer's language. */
-export const SHARE_META: Partial<Record<
-  Locale,
-  { siteName: string; tagline: string; guide: (artwork: string) => string }
->> = {
-  ja: {
+interface ShareMeta {
+  siteName: string;
+  tagline: string;
+  guide: (artwork: string) => string;
+}
+
+/** All supported languages use the same visitor-facing invitation as the UI. */
+export const SHARE_META = Object.fromEntries(
+  LOCALES.map(locale => [locale, {
     siteName: 'ArtFreeGuide',
-    tagline: 'AIキュレーターが贈る、あなたのための特別な音声ガイド。',
-    guide: artwork => `${artwork}｜ArtFreeGuide の音声ガイド`
-  },
-  en: {
-    siteName: 'ArtFreeGuide',
-    tagline: 'An AI curator’s audio guide, made for you.',
-    guide: artwork => `${artwork} | Audio guide on ArtFreeGuide`
-  },
-  fr: {
-    siteName: 'ArtFreeGuide',
-    tagline: 'Le guide audio d’un conservateur IA, rien que pour vous.',
-    guide: artwork => `${artwork} | Guide audio sur ArtFreeGuide`
-  },
-  es: {
-    siteName: 'ArtFreeGuide',
-    tagline: 'La audioguía de un curador con IA, hecha para ti.',
-    guide: artwork => `${artwork} | Audioguía en ArtFreeGuide`
-  },
-  zh: {
-    siteName: 'ArtFreeGuide',
-    tagline: 'AI 策展人为你打造的专属语音导览。',
-    guide: artwork => `${artwork}｜ArtFreeGuide 语音导览`
-  }
-};
+    tagline: AUDIENCE_COPY[locale].tagline,
+    guide: AUDIENCE_COPY[locale].shareCardTitle,
+  }]),
+) as Record<Locale, ShareMeta>;
 
 /** The opening of the guide, trimmed to what a preview card actually shows. */
 export function previewText(text: string, limit = 140): string {

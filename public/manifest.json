@@ -1,7 +1,7 @@
 {
-  "name": "ArtFreeGuide | 聴くほど賢くなるAI美術館音声ガイド",
+  "name": "ArtFreeGuide | 聴くほど深まる美術館音声ガイド",
   "short_name": "ArtFreeGuide",
-  "description": "AIキュレーターが贈る、聴くほど賢くなる音声ガイド。作品名を入れるか写真を撮ると、5言語の解説と見どころ案内が始まります。",
+  "description": "作品名を入れるか写真を撮ると、音声解説と見どころ案内が始まります。美術をもっと深く、もっと身近に。",
   "start_url": "/",
   "id": "/",
   "scope": "/",

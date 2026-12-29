@@ -6,6 +6,7 @@ import { DEFAULT_LOCALE, Locale, isLocale } from '@/lib/i18n';
 import { getCachedPublishedFeaturedTours, getPublishedFeaturedTourBySlug } from '@/lib/featuredTours';
 import { PLAYLISTS, localizePlaylist } from '@/lib/playlists';
 import { SHARE_META } from '@/lib/shareMeta';
+import { canonicalName } from '@/lib/names';
 import { SLUG_ARTWORKS, artworkFromSlug, tourFromSlug } from '@/lib/slug';
 
 type Params = Promise<{ slug: string }>;
@@ -36,13 +37,16 @@ export async function generateMetadata({
   searchParams: SearchParams;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const locale = localeOf((await searchParams).lang);
+  const query = await searchParams;
+  const locale = localeOf(query.lang);
 
   const work = artworkFromSlug(slug);
   if (work) {
+    const artistParam = Array.isArray(query.artist) ? query.artist[0] : query.artist;
+    const artist = canonicalName(artistParam?.trim() ?? '') || work.artist;
     return guideMetadata({
       title: work.title,
-      artist: work.artist,
+      artist,
       locale,
       canonical: `/${work.slug}`
     });

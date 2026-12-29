@@ -73,6 +73,9 @@ import ReadingApprovals from '@/components/ReadingApprovals';
 import GuideCorrections from '@/components/GuideCorrections';
 import Insights from '@/components/Insights';
 import AppMenu, { type MenuItem } from '@/components/AppMenu';
+import GuideNoticeDialog from '@/components/GuideNoticeDialog';
+import { AUDIENCE_COPY } from '@/lib/audienceCopy';
+import { buildGuideShareUrl, hasGuideDeepLink, shareGuide, copyGuideLink } from '@/lib/guideShare';
 import AccountPanel from '@/components/AccountPanel';
 import PhotoIdentify from '@/components/PhotoIdentify';
 import HintBubble from '@/components/HintBubble';
@@ -453,6 +456,7 @@ export default function HomeClient({
   const [loading, setLoading] = useState(false);
 
   const t = UI[locale];
+  const audience = AUDIENCE_COPY[locale];
   // Everything but the screen works in the Japanese form of a name, so the same
   // work is one work whichever language it was started from.
   const canonicalArtwork = canonicalName(artwork);
@@ -484,6 +488,8 @@ export default function HomeClient({
   // Toast Notification State
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [showGuideInfo, setShowGuideInfo] = useState(false);
+  const [shareNotice, setShareNotice] = useState<{ url: string; reason: 'shareUnavailable' | 'shareFailed' | 'copyFailed' } | null>(null);
 
   // Autocomplete States
   const [artworkSuggestions, setArtworkSuggestions] = useState<ArtworkSuggestion[]>([]);
@@ -1270,9 +1276,9 @@ export default function HomeClient({
     const draftArtwork = localStorage.getItem('art_free_guide_draft_artwork') || '';
     const draftArtist = localStorage.getItem('art_free_guide_draft_artist') || '';
 
-    // Only set draft inputs if URL parameters are empty
+    // A shared artwork/tour (including a permalink) wins over local drafts/history.
     const params = new URLSearchParams(window.location.search);
-    if (!params.get('artwork')) {
+    if (!hasGuideDeepLink(params, initialArtwork, initialTour)) {
       setArtwork(draftArtwork);
       setArtist(draftArtist);
 
@@ -3160,59 +3166,49 @@ export default function HomeClient({
     }
   };
 
-  // Web Share API with Clipboard Fallback
+  // Both sharing actions build exactly the same permalink and restore state.
+  const getShareUrl = () => buildGuideShareUrl({
+    currentUrl: window.location.href,
+    title: canonicalArtwork,
+    artist: artist ? canonicalArtist : '',
+    locale,
+    speed: playbackSpeed,
+    mode: explanationMode,
+    tourId: activePlaylist?.id,
+    spotId: activeHotspot?.id,
+  });
+
   const handleShare = async () => {
     if (typeof window === 'undefined') return;
-
-    // The permalink of the artwork, carrying every active state as parameters.
-    const url = new URL(artworkPath(canonicalArtwork, artist ? canonicalArtist : ''), window.location.href);
-    url.searchParams.set('lang', locale);
-    url.searchParams.set('speed', playbackSpeed.toFixed(1));
-    url.searchParams.set('mode', explanationMode);
-    if (activePlaylist) {
-      url.searchParams.set('tour', activePlaylist.id);
-    } else {
-      url.searchParams.delete('tour');
-    }
-    // Share the detail being looked at, so the link opens on the same close-up.
-    if (activeHotspot) {
-      url.searchParams.set('spot', activeHotspot.id);
-    } else {
-      url.searchParams.delete('spot');
-    }
-
-    const shareData = {
+    const url = getShareUrl();
+    const result = await shareGuide(navigator, {
       title: `ArtFreeGuide - ${shownArtwork}`,
       text: activeHotspot
         ? t.share.hotspot(shownArtwork, activeHotspot.label)
         : t.share.guide,
-      url: url.toString()
-    };
-
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-        triggerToast(t.share.menuOpened);
-      } catch (err: any) {
-        if (err.name !== 'AbortError') {
-          console.warn('Native share failed:', err);
-          copyToClipboard(url.toString());
-        }
-      }
-    } else {
-      copyToClipboard(url.toString());
+      url,
+    });
+    if (result === 'shared') {
+      triggerToast(t.share.menuOpened);
+    } else if (result !== 'cancelled') {
+      setShareNotice({
+        url,
+        reason: result === 'unavailable' ? 'shareUnavailable' : 'shareFailed',
+      });
     }
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text)
-      .then(() => {
-        triggerToast(t.share.copied);
-      })
-      .catch(err => {
-        console.error('Failed to copy share link:', err);
-        triggerToast(t.share.copyFailed);
-      });
+  const copyShareUrl = async (url: string) => {
+    if (await copyGuideLink(navigator, url)) {
+      setShareNotice(null);
+      triggerToast(t.share.copied);
+    } else {
+      setShareNotice({ url, reason: 'copyFailed' });
+    }
+  };
+
+  const handleCopyShareLink = () => {
+    if (typeof window !== 'undefined') void copyShareUrl(getShareUrl());
   };
 
   const renderHighlightedText = (text: string, query: string) => {
@@ -3243,6 +3239,7 @@ export default function HomeClient({
     if (inGuide) {
       items.push({ id: 'search', icon: '🔍', label: t.header.search, onSelect: () => setShowInputDrawer(true) });
       items.push({ id: 'share', icon: '📤', label: t.header.share, onSelect: handleShare });
+      items.push({ id: 'copy-share-link', icon: '🔗', label: audience.copyButton, onSelect: handleCopyShareLink });
     }
 
     items.push({
@@ -3263,6 +3260,8 @@ export default function HomeClient({
         onSelect: () => setShowReadingApprovals(true)
       });
     }
+
+    items.push({ id: 'about-guide', icon: 'ℹ️', label: audience.about, onSelect: () => setShowGuideInfo(true) });
 
     items.push({
       id: 'privacy',
@@ -3623,9 +3622,44 @@ export default function HomeClient({
 
       {/* Toast Notification */}
       {showToast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-55 bg-teal-500 text-slate-950 font-bold px-5 py-2.5 rounded-full shadow-2xl text-xs font-sans animate-fade-in border border-teal-400/20 select-none">
+        <div role="status" className="fixed top-20 left-1/2 -translate-x-1/2 z-55 bg-teal-500 text-slate-950 font-bold px-5 py-2.5 rounded-full shadow-2xl text-xs font-sans animate-fade-in border border-teal-400/20 select-none">
           {toastMessage}
         </div>
+      )}
+
+      {shareNotice && (
+        <GuideNoticeDialog
+          title={audience.urlLabel}
+          closeLabel={audience.close}
+          onClose={() => setShareNotice(null)}
+        >
+          <p role="status" className="mb-3 text-sm leading-relaxed text-slate-300">{audience[shareNotice.reason]}</p>
+          <input
+            type="text"
+            readOnly
+            aria-label={audience.urlLabel}
+            value={shareNotice.url}
+            onFocus={event => event.currentTarget.select()}
+            className="mb-3 w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-slate-100 selection:bg-teal-500"
+          />
+          <button
+            type="button"
+            onClick={() => void copyShareUrl(shareNotice.url)}
+            className="w-full rounded-lg bg-teal-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-teal-400"
+          >
+            {audience.copyButton}
+          </button>
+        </GuideNoticeDialog>
+      )}
+      {showGuideInfo && (
+        <GuideNoticeDialog
+          title={audience.about}
+          closeLabel={audience.close}
+          onClose={() => setShowGuideInfo(false)}
+        >
+          <p className="text-sm leading-relaxed text-slate-300">{audience.aboutBody}</p>
+          <a href="/privacy" className="mt-4 inline-block text-sm text-teal-300 underline">{t.header.privacy}</a>
+        </GuideNoticeDialog>
       )}
 
       {/* Upper Fixed Layer */}
@@ -3754,6 +3788,15 @@ export default function HomeClient({
                 className="text-slate-400 hover:text-teal-400 bg-slate-900/70 border border-slate-800 hover:border-teal-500/40 rounded-lg w-8 h-8 flex items-center justify-center text-sm active:scale-95"
               >
                 📤
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyShareLink}
+                aria-label={audience.copyButton}
+                title={audience.copyButton}
+                className="text-slate-400 hover:text-teal-400 bg-slate-900/70 border border-slate-800 hover:border-teal-500/40 rounded-lg w-8 h-8 flex items-center justify-center text-sm active:scale-95"
+              >
+                🔗
               </button>
               <button
                 onClick={() => setShowArtworkViewer(false)}
