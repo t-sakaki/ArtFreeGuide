@@ -37,3 +37,10 @@ By leveraging AI and open web information, this project aims to provide a free, 
 - **Performance**: Low latency in response to ensure a smooth museum experience.
 - **Accessibility**: Simple, intuitive UI that does not distract from the art.
 - **Privacy**: Minimal data collection.
+
+
+## 6. Visitor-facing guide and sharing (Issue #205)
+
+- Visitor-facing invitation, sharing copy, browser title, metadata and app branding lead with the artwork and audio-guide experience, not the implementation technology. The accessible “About this guide” information discloses AI-assisted guide creation, possible errors, and the need to verify important details against official sources.
+- Native sharing and copying a link are distinct actions; both use the same artwork URL with language, mode, speed, optional tour and focused detail. Explicit shared links take precedence over local history. Cancelling native sharing does not cause any fallback action. When sharing/copying is unavailable or fails, show the reason and an independently selectable URL.
+- Preserve the existing player, URL compatibility, artwork-specific OG images, language support and the zero-additional-cost architecture. See Issue #205 and its validation checklist. Retrieval-grounded citations are a separate future change (Issue #206).

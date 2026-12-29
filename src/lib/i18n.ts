@@ -1,3 +1,5 @@
+import { AUDIENCE_COPY } from './audienceCopy';
+
 /**
  * Five-language support (Japanese, English, French, Spanish, Chinese).
  *
@@ -297,8 +299,8 @@ export interface UIStrings {
 
 const ja: UIStrings = {
   htmlLang: 'ja',
-  documentTitle: 'ArtFreeGuide | 聴くほど賢くなるAI美術館音声ガイド',
-  tagline: 'AIキュレーターが贈る、あなたのための特別な音声ガイド。美術作品をもっと深く、もっと身近に。',
+  documentTitle: AUDIENCE_COPY.ja.documentTitle,
+  tagline: AUDIENCE_COPY.ja.tagline,
   hub: {
     tours: 'テーマで巡るツアー',
     tourItems: count => `全${count}作品・自動で次へ`,
@@ -316,7 +318,7 @@ const ja: UIStrings = {
     artistPlaceholder: '例: ゴッホ、ダ・ヴィンチ',
     ready: 'すぐ聴ける',
     maybe: 'もしかして',
-    generating: 'AIキュレーターが分析中...',
+    generating: '作品を調べています...',
     generate: '音声ガイドを生成',
   },
   camera: {
@@ -352,7 +354,7 @@ const ja: UIStrings = {
   header: {
     home: 'トップにもどる',
     search: 'さがす',
-    share: 'この解説を共有',
+    share: AUDIENCE_COPY.ja.shareButton,
     history: '履歴',
     language: '言語を切り替える',
     menu: 'メニュー',
@@ -410,7 +412,7 @@ const ja: UIStrings = {
     send: '送信する',
     thanks: 'ご報告ありがとうございます',
     regenerateToast: '解説を作り直しています…',
-    reasonPrompt: '気になる点を選ぶと、AIがその理由に沿って直します',
+    reasonPrompt: '気になる点を選ぶと、その理由に沿った解説の修正案を作ります',
     reasons: [
       { id: 'wrong', label: '事実が違う', instruction: '前回の解説には事実の誤りがあると指摘されました。不確かな内容は断定せず、確かなことだけを述べてください。' },
       { id: 'long', label: '長すぎる', instruction: '前回の解説は長すぎると指摘されました。要点を絞り、冗長な繰り返しを削ってください。' },
@@ -418,9 +420,9 @@ const ja: UIStrings = {
       { id: 'boring', label: '退屈', instruction: '前回の解説は退屈だと指摘されました。逸話や制作の背景を具体的に語り、聴き手を引き込んでください。' },
       { id: 'narration', label: '読み上げが不自然', instruction: '前回の解説は読み上げに向かないと指摘されました。記号や括弧を避け、声に出して自然な一文の長さにしてください。' },
     ],
-    reading: 'AIキュレーターが指摘を読んでいます…',
-    curatorReplied: 'AIキュレーターの回答',
-    noChange: 'AIが確認しましたが、この指摘で直すべき点は見つかりませんでした。解説を作り直すこともできます。',
+    reading: 'ご指摘の内容を確認しています…',
+    curatorReplied: 'ご指摘への回答',
+    noChange: 'この指摘で直すべき点は見つかりませんでした。解説を作り直すこともできます。',
     pendingReview: 'この修正案は確認のうえ、次の来訪者の解説に反映されます。',
   },
   recommendations: '💡 次におすすめの作品',
@@ -460,10 +462,10 @@ const ja: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `「${artwork}」の見どころ「${hotspot}」を聴いてみて！`,
-    guide: 'この作品のAI音声ガイドを聴いてみて！',
-    menuOpened: '共有メニューを起動しました',
-    copied: '共有URLをクリップボードにコピーしました！',
-    copyFailed: 'コピーに失敗しました',
+    guide: AUDIENCE_COPY.ja.shareGuide,
+    menuOpened: AUDIENCE_COPY.ja.shared,
+    copied: AUDIENCE_COPY.ja.copied,
+    copyFailed: AUDIENCE_COPY.ja.copyFailed,
   },
   voiceUnavailable: 'この端末では音声を再生できないため、テキストだけが読むペースで進みます。',
   loadingSteps: [
@@ -477,8 +479,8 @@ const ja: UIStrings = {
 
 const en: UIStrings = {
   htmlLang: 'en',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.en.documentTitle,
+  tagline: AUDIENCE_COPY.en.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -496,7 +498,7 @@ const en: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -532,7 +534,7 @@ const en: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.en.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -590,7 +592,7 @@ const en: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -598,9 +600,9 @@ const en: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -640,10 +642,10 @@ const en: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.en.shareGuide,
+    menuOpened: AUDIENCE_COPY.en.shared,
+    copied: AUDIENCE_COPY.en.copied,
+    copyFailed: AUDIENCE_COPY.en.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [
@@ -657,8 +659,8 @@ const en: UIStrings = {
 
 const fr: UIStrings = {
   htmlLang: 'fr',
-  documentTitle: 'ArtFreeGuide | L’audioguide IA qui s’enrichit à chaque écoute',
-  tagline: 'Un audioguide personnel écrit pour vous par un conservateur IA. L’art, de plus près.',
+  documentTitle: AUDIENCE_COPY.fr.documentTitle,
+  tagline: AUDIENCE_COPY.fr.tagline,
   hub: {
     tours: 'Parcours thématiques',
     tourItems: count => `${count} œuvres · enchaînement automatique`,
@@ -676,7 +678,7 @@ const fr: UIStrings = {
     artistPlaceholder: 'ex. Van Gogh, De Vinci',
     ready: 'Prêt à écouter',
     maybe: 'Peut-être',
-    generating: 'Le conservateur IA cherche...',
+    generating: 'Préparation du commentaire...',
     generate: 'Créer l’audioguide',
   },
   camera: {
@@ -712,7 +714,7 @@ const fr: UIStrings = {
   header: {
     home: 'Retour à l’accueil',
     search: 'Explorer',
-    share: 'Partager ce guide',
+    share: AUDIENCE_COPY.fr.shareButton,
     history: 'Historique',
     language: 'Changer de langue',
     menu: 'Menu',
@@ -770,7 +772,7 @@ const fr: UIStrings = {
     send: 'Envoyer',
     thanks: 'Merci pour votre signalement',
     regenerateToast: 'Réécriture du commentaire…',
-    reasonPrompt: 'Choisissez ce qui vous a gêné : l’IA réécrira en conséquence',
+    reasonPrompt: 'Choisissez ce qui vous a gêné pour préparer une correction',
     reasons: [
       { id: 'wrong', label: 'Fait erroné', instruction: 'Le commentaire précédent contiendrait une erreur factuelle. N’affirmez que ce qui est certain.' },
       { id: 'long', label: 'Trop long', instruction: 'Le commentaire précédent a été jugé trop long. Gardez l’essentiel et supprimez les répétitions.' },
@@ -778,9 +780,9 @@ const fr: UIStrings = {
       { id: 'boring', label: 'Ennuyeux', instruction: 'Le commentaire précédent a été jugé ennuyeux. Racontez des anecdotes concrètes et l’histoire de l’œuvre.' },
       { id: 'narration', label: 'Lecture étrange', instruction: 'Le commentaire précédent se lit mal à voix haute. Évitez les symboles et gardez des phrases courtes.' },
     ],
-    reading: 'Le conservateur IA lit votre signalement…',
-    curatorReplied: 'Réponse du conservateur IA',
-    noChange: 'L’IA a lu votre signalement sans trouver de correction à faire. Vous pouvez tout de même faire réécrire le commentaire.',
+    reading: 'Vérification de votre signalement…',
+    curatorReplied: 'Réponse à votre signalement',
+    noChange: 'Aucune correction n’a été proposée pour ce signalement. Vous pouvez tout de même faire réécrire le commentaire.',
     pendingReview: 'Cette correction sera transmise aux prochains visiteurs après vérification.',
   },
   recommendations: '💡 À écouter ensuite',
@@ -820,10 +822,10 @@ const fr: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Écoutez « ${hotspot} » dans ${artwork} !`,
-    guide: 'Écoutez l’audioguide IA de cette œuvre !',
-    menuOpened: 'Menu de partage ouvert',
-    copied: 'Lien copié dans le presse-papiers !',
-    copyFailed: 'Échec de la copie',
+    guide: AUDIENCE_COPY.fr.shareGuide,
+    menuOpened: AUDIENCE_COPY.fr.shared,
+    copied: AUDIENCE_COPY.fr.copied,
+    copyFailed: AUDIENCE_COPY.fr.copyFailed,
   },
   voiceUnavailable:
     "Ce navigateur ne dispose d'aucune voix de synthèse : le texte défile au rythme de la lecture, sans audio.",
@@ -838,8 +840,8 @@ const fr: UIStrings = {
 
 const zh: UIStrings = {
   htmlLang: 'zh',
-  documentTitle: 'ArtFreeGuide | 越听越聪明的 AI 美术馆语音导览',
-  tagline: 'AI 策展人为你写的专属语音导览，让艺术更近一点。',
+  documentTitle: AUDIENCE_COPY.zh.documentTitle,
+  tagline: AUDIENCE_COPY.zh.tagline,
   hub: {
     tours: '主题导览路线',
     tourItems: count => `共 ${count} 件 · 自动播放下一件`,
@@ -857,7 +859,7 @@ const zh: UIStrings = {
     artistPlaceholder: '例：梵高、达·芬奇',
     ready: '可立即收听',
     maybe: '你是否想找',
-    generating: 'AI 策展人正在查阅...',
+    generating: '正在准备讲解...',
     generate: '生成语音导览',
   },
   camera: {
@@ -893,7 +895,7 @@ const zh: UIStrings = {
   header: {
     home: '返回首页',
     search: '浏览',
-    share: '分享这段导览',
+    share: AUDIENCE_COPY.zh.shareButton,
     history: '记录',
     language: '切换语言',
     menu: '菜单',
@@ -951,7 +953,7 @@ const zh: UIStrings = {
     send: '发送',
     thanks: '感谢你的反馈',
     regenerateToast: '正在重新生成讲解…',
-    reasonPrompt: '选择你在意的地方，AI 会据此重写',
+    reasonPrompt: '选择你在意的地方，系统将据此准备修改建议',
     reasons: [
       { id: 'wrong', label: '事实有误', instruction: '此前的讲解被指出存在事实错误。只讲确定的内容，不要断言不确定的说法。' },
       { id: 'long', label: '太长', instruction: '此前的讲解被指出太长。保留要点，删去重复。' },
@@ -959,9 +961,9 @@ const zh: UIStrings = {
       { id: 'boring', label: '枯燥', instruction: '此前的讲解被指出枯燥。多讲具体的轶事与创作背景，吸引听众。' },
       { id: 'narration', label: '朗读不自然', instruction: '此前的讲解被指出不适合朗读。避免符号与括号，使用便于朗读的短句。' },
     ],
-    reading: 'AI 讲解员正在阅读你的反馈…',
-    curatorReplied: 'AI 讲解员的回应',
-    noChange: 'AI 已阅读你的反馈，但没有找到需要修改的地方。你仍然可以重新生成讲解。',
+    reading: '正在查看你的反馈…',
+    curatorReplied: '对你反馈的回应',
+    noChange: '此次反馈未提出修改建议。你仍然可以重新生成讲解。',
     pendingReview: '该修改经确认后会呈现给下一位访客。',
   },
   recommendations: '💡 接下来推荐',
@@ -1001,10 +1003,10 @@ const zh: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `来听听《${artwork}》里的「${hotspot}」！`,
-    guide: '来听听这件作品的 AI 语音导览！',
-    menuOpened: '已打开分享菜单',
-    copied: '链接已复制到剪贴板！',
-    copyFailed: '复制失败',
+    guide: AUDIENCE_COPY.zh.shareGuide,
+    menuOpened: AUDIENCE_COPY.zh.shared,
+    copied: AUDIENCE_COPY.zh.copied,
+    copyFailed: AUDIENCE_COPY.zh.copyFailed,
   },
   voiceUnavailable: '此浏览器没有可用的语音，因此文本将按阅读速度推进，不播放音频。',
   loadingSteps: [
@@ -1018,9 +1020,8 @@ const zh: UIStrings = {
 
 const es: UIStrings = {
   htmlLang: 'es',
-  documentTitle: 'ArtFreeGuide | La audioguía con IA que aprende mientras escuchas',
-  tagline:
-    'Una audioguía personal escrita para ti por un conservador con IA. El arte, más cerca y más hondo.',
+  documentTitle: AUDIENCE_COPY.es.documentTitle,
+  tagline: AUDIENCE_COPY.es.tagline,
   hub: {
     tours: 'Recorridos temáticos',
     tourItems: count => `${count} obras · avanza solo`,
@@ -1038,7 +1039,7 @@ const es: UIStrings = {
     artistPlaceholder: 'p. ej. Van Gogh, Da Vinci',
     ready: 'Listo para escuchar',
     maybe: 'Quizás',
-    generating: 'El conservador con IA está buscando...',
+    generating: 'Preparando la guía...',
     generate: 'Crear la audioguía',
   },
   camera: {
@@ -1074,7 +1075,7 @@ const es: UIStrings = {
   header: {
     home: 'Volver al inicio',
     search: 'Explorar',
-    share: 'Compartir esta guía',
+    share: AUDIENCE_COPY.es.shareButton,
     history: 'Historial',
     language: 'Cambiar de idioma',
     menu: 'Menú',
@@ -1132,7 +1133,7 @@ const es: UIStrings = {
     send: 'Enviar',
     thanks: 'Gracias por avisar',
     regenerateToast: 'Rehaciendo la guía…',
-    reasonPrompt: 'Elige qué te ha chirriado y la IA reescribirá por ese motivo',
+    reasonPrompt: 'Elige qué te ha chirriado para preparar una corrección',
     reasons: [
       { id: 'wrong', label: 'Dato erróneo', instruction: 'Se ha señalado un error factual en la guía anterior. Afirma solo lo que sea seguro.' },
       { id: 'long', label: 'Demasiado larga', instruction: 'La guía anterior se consideró demasiado larga. Conserva lo esencial y elimina las repeticiones.' },
@@ -1140,9 +1141,9 @@ const es: UIStrings = {
       { id: 'boring', label: 'Aburrida', instruction: 'La guía anterior se consideró aburrida. Cuenta anécdotas concretas y la historia de la obra.' },
       { id: 'narration', label: 'Locución rara', instruction: 'La guía anterior no se lee bien en voz alta. Evita símbolos y paréntesis y usa frases cortas.' },
     ],
-    reading: 'El curador de IA está leyendo tu aviso…',
-    curatorReplied: 'Responde el curador de IA',
-    noChange: 'La IA ha leído tu aviso y no ha encontrado nada que corregir. Aun así puedes rehacer la guía.',
+    reading: 'Revisando tu aviso…',
+    curatorReplied: 'Respuesta a tu aviso',
+    noChange: 'No se ha propuesto ninguna corrección para este aviso. Aun así puedes rehacer la guía.',
     pendingReview: 'Esta corrección llegará a las próximas visitas tras revisarse.',
   },
   recommendations: '💡 Escucha estas a continuación',
@@ -1182,10 +1183,10 @@ const es: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `¡Escucha «${hotspot}» en ${artwork}!`,
-    guide: '¡Escucha la audioguía con IA de esta obra!',
-    menuOpened: 'Se ha abierto el menú de compartir',
-    copied: '¡Enlace copiado al portapapeles!',
-    copyFailed: 'No se ha podido copiar el enlace',
+    guide: AUDIENCE_COPY.es.shareGuide,
+    menuOpened: AUDIENCE_COPY.es.shared,
+    copied: AUDIENCE_COPY.es.copied,
+    copyFailed: AUDIENCE_COPY.es.copyFailed,
   },
   voiceUnavailable: 'Este navegador no tiene ninguna voz disponible, así que el texto avanza al ritmo de lectura, sin audio.',
   loadingSteps: [
@@ -1199,8 +1200,8 @@ const es: UIStrings = {
 
 const it: UIStrings = {
   htmlLang: 'it',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.it.documentTitle,
+  tagline: AUDIENCE_COPY.it.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -1218,7 +1219,7 @@ const it: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -1236,7 +1237,7 @@ const it: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.it.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -1294,7 +1295,7 @@ const it: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -1302,9 +1303,9 @@ const it: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -1344,10 +1345,10 @@ const it: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.it.shareGuide,
+    menuOpened: AUDIENCE_COPY.it.shared,
+    copied: AUDIENCE_COPY.it.copied,
+    copyFailed: AUDIENCE_COPY.it.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [
@@ -1361,8 +1362,8 @@ const it: UIStrings = {
 
 const de: UIStrings = {
   htmlLang: 'de',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.de.documentTitle,
+  tagline: AUDIENCE_COPY.de.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -1380,7 +1381,7 @@ const de: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -1398,7 +1399,7 @@ const de: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.de.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -1456,7 +1457,7 @@ const de: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -1464,9 +1465,9 @@ const de: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -1506,10 +1507,10 @@ const de: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.de.shareGuide,
+    menuOpened: AUDIENCE_COPY.de.shared,
+    copied: AUDIENCE_COPY.de.copied,
+    copyFailed: AUDIENCE_COPY.de.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [
@@ -1523,8 +1524,8 @@ const de: UIStrings = {
 
 const pt: UIStrings = {
   htmlLang: 'pt',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.pt.documentTitle,
+  tagline: AUDIENCE_COPY.pt.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -1542,7 +1543,7 @@ const pt: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -1560,7 +1561,7 @@ const pt: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.pt.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -1618,7 +1619,7 @@ const pt: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -1626,9 +1627,9 @@ const pt: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -1668,10 +1669,10 @@ const pt: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.pt.shareGuide,
+    menuOpened: AUDIENCE_COPY.pt.shared,
+    copied: AUDIENCE_COPY.pt.copied,
+    copyFailed: AUDIENCE_COPY.pt.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [
@@ -1685,8 +1686,8 @@ const pt: UIStrings = {
 
 const nl: UIStrings = {
   htmlLang: 'nl',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.nl.documentTitle,
+  tagline: AUDIENCE_COPY.nl.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -1704,7 +1705,7 @@ const nl: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -1722,7 +1723,7 @@ const nl: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.nl.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -1780,7 +1781,7 @@ const nl: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -1788,9 +1789,9 @@ const nl: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -1830,10 +1831,10 @@ const nl: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.nl.shareGuide,
+    menuOpened: AUDIENCE_COPY.nl.shared,
+    copied: AUDIENCE_COPY.nl.copied,
+    copyFailed: AUDIENCE_COPY.nl.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [
@@ -1847,8 +1848,8 @@ const nl: UIStrings = {
 
 const pl: UIStrings = {
   htmlLang: 'pl',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.pl.documentTitle,
+  tagline: AUDIENCE_COPY.pl.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -1866,7 +1867,7 @@ const pl: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -1884,7 +1885,7 @@ const pl: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.pl.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -1942,7 +1943,7 @@ const pl: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -1950,9 +1951,9 @@ const pl: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -1992,10 +1993,10 @@ const pl: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.pl.shareGuide,
+    menuOpened: AUDIENCE_COPY.pl.shared,
+    copied: AUDIENCE_COPY.pl.copied,
+    copyFailed: AUDIENCE_COPY.pl.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [
@@ -2009,8 +2010,8 @@ const pl: UIStrings = {
 
 const tr: UIStrings = {
   htmlLang: 'tr',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.tr.documentTitle,
+  tagline: AUDIENCE_COPY.tr.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -2028,7 +2029,7 @@ const tr: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -2046,7 +2047,7 @@ const tr: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.tr.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -2104,7 +2105,7 @@ const tr: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -2112,9 +2113,9 @@ const tr: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -2154,10 +2155,10 @@ const tr: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.tr.shareGuide,
+    menuOpened: AUDIENCE_COPY.tr.shared,
+    copied: AUDIENCE_COPY.tr.copied,
+    copyFailed: AUDIENCE_COPY.tr.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [
@@ -2171,8 +2172,8 @@ const tr: UIStrings = {
 
 const sv: UIStrings = {
   htmlLang: 'sv',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.sv.documentTitle,
+  tagline: AUDIENCE_COPY.sv.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -2190,7 +2191,7 @@ const sv: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -2208,7 +2209,7 @@ const sv: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.sv.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -2266,7 +2267,7 @@ const sv: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -2274,9 +2275,9 @@ const sv: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -2316,10 +2317,10 @@ const sv: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.sv.shareGuide,
+    menuOpened: AUDIENCE_COPY.sv.shared,
+    copied: AUDIENCE_COPY.sv.copied,
+    copyFailed: AUDIENCE_COPY.sv.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [
@@ -2333,8 +2334,8 @@ const sv: UIStrings = {
 
 const hu: UIStrings = {
   htmlLang: 'hu',
-  documentTitle: 'ArtFreeGuide | The AI museum guide that learns as you listen',
-  tagline: 'A personal audio guide written for you by an AI curator. Art, closer and deeper.',
+  documentTitle: AUDIENCE_COPY.hu.documentTitle,
+  tagline: AUDIENCE_COPY.hu.tagline,
   hub: {
     tours: 'Guided tours by theme',
     tourItems: count => `${count} works · plays on automatically`,
@@ -2352,7 +2353,7 @@ const hu: UIStrings = {
     artistPlaceholder: 'e.g. Van Gogh, Da Vinci',
     ready: 'Ready to play',
     maybe: 'Did you mean',
-    generating: 'The AI curator is looking...',
+    generating: 'Preparing the guide...',
     generate: 'Create the audio guide',
   },
   camera: {
@@ -2370,7 +2371,7 @@ const hu: UIStrings = {
   header: {
     home: 'Back to the top page',
     search: 'Browse',
-    share: 'Share this guide',
+    share: AUDIENCE_COPY.hu.shareButton,
     history: 'History',
     language: 'Change language',
     menu: 'Menu',
@@ -2428,7 +2429,7 @@ const hu: UIStrings = {
     send: 'Send',
     thanks: 'Thank you for the report',
     regenerateToast: 'Rewriting the guide…',
-    reasonPrompt: 'Pick what bothered you and the AI rewrites for that reason',
+    reasonPrompt: 'Pick what bothered you to prepare a revision',
     reasons: [
       { id: 'wrong', label: 'A wrong fact', instruction: 'The previous guide was reported to contain a factual error. State only what is certain and avoid asserting anything doubtful.' },
       { id: 'long', label: 'Too long', instruction: 'The previous guide was reported as too long. Keep the essentials and cut the repetition.' },
@@ -2436,9 +2437,9 @@ const hu: UIStrings = {
       { id: 'boring', label: 'Boring', instruction: 'The previous guide was reported as boring. Tell concrete anecdotes and the story behind the work.' },
       { id: 'narration', label: 'Odd narration', instruction: 'The previous guide was reported as awkward to read aloud. Avoid symbols and brackets, and keep sentences short enough to speak.' },
     ],
-    reading: 'The AI curator is reading your report…',
-    curatorReplied: 'The AI curator replies',
-    noChange: 'The AI read your report but found nothing to change. You can still have the guide rewritten.',
+    reading: 'Checking your report…',
+    curatorReplied: 'Response to your report',
+    noChange: 'No change was proposed for this report. You can still have the guide rewritten.',
     pendingReview: 'This edit will reach the next visitors once it is reviewed.',
   },
   recommendations: '💡 Listen to these next',
@@ -2478,10 +2479,10 @@ const hu: UIStrings = {
   },
   share: {
     hotspot: (artwork, hotspot) => `Listen to “${hotspot}” in ${artwork}!`,
-    guide: 'Listen to the AI audio guide for this artwork!',
-    menuOpened: 'Opened the share menu',
-    copied: 'Link copied to the clipboard!',
-    copyFailed: 'Could not copy the link',
+    guide: AUDIENCE_COPY.hu.shareGuide,
+    menuOpened: AUDIENCE_COPY.hu.shared,
+    copied: AUDIENCE_COPY.hu.copied,
+    copyFailed: AUDIENCE_COPY.hu.copyFailed,
   },
   voiceUnavailable: 'This browser has no speech voice available, so the text advances at reading pace without audio.',
   loadingSteps: [

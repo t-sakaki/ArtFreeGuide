@@ -34,3 +34,12 @@ Chrome の撮影フラグは上記のブランド画像と揃えています。�
 1080px に届かないため、`--window-size=1920,1167` で撮って 1920x1080 に切り出しています。
 圧縮は `render.sh` が `pngquant --quality 80-95`（無ければ oxipng / optipng）で行います。
 暗い紺のグラデーションが主体なので、256 色パレット化は階調が飛ぶため使いません。
+
+Chrome を使えない環境では、同じOGカードの `ogp.svg` から Inkscape で出力できます。
+
+```bash
+inkscape docs/brand/ogp.svg --export-type=png --export-filename=docs/images/v2/ogp.png
+cp docs/images/v2/ogp.png public/og-default.png
+```
+
+OGカードの文言を変更する際は HTML と SVG の両方を更新します。
