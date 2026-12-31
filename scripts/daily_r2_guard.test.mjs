@@ -44,10 +44,45 @@ describe('read-only daily R2 guard', () => {
       async () => ({ ok: false, status: 429 }),
       async () => { throw new Error('network timeout'); },
       async () => ({ ok: true, json: async () => ({ success: false, result: [] }) }),
-      async () => ({ ok: true, json: async () => ({ success: true, result: [] }) }),
+      async () => ({ ok: true, json: async () => ({ success: true, result: [], result_info: { is_truncated: 'false' } }) }),
+      async () => ({ ok: true, json: async () => ({ success: true, result: [], errors: [{ code: 1 }] }) }),
+      async () => ({ ok: true, json: async () => ({ success: true, result: [], result_info: { delimited: ['other/'] } }) }),
       async () => page([{ key: 'other-slot' }]),
     ]) {
       await expect(listR2SlotObjects({ ...options, fetchImpl })).rejects.toThrow();
+    }
+  });
+
+  it('supports documented optional pagination fields without weakening the existing target guard', async () => {
+    const response = (result, result_info) => ({
+      ok: true,
+      json: async () => ({ success: true, result, ...(result_info === undefined ? {} : { result_info }) }),
+    });
+    for (const info of [undefined, {}, { cursor: '' }, { cursor: null, per_page: 1000 }]) {
+      const found = await listR2SlotObjects({ ...options, fetchImpl: async () => response([], info) });
+      expect(() => assertNewR2Target(found, target)).not.toThrow();
+    }
+    const paged = vi.fn()
+      .mockResolvedValueOnce(response([], { cursor: 'next' }))
+      .mockResolvedValueOnce(response([{ key: versionPrefix + 'audio.opus' }], { cursor: '' }));
+    const found = await listR2SlotObjects({ ...options, fetchImpl: paged });
+    expect(new URL(paged.mock.calls[1][0]).searchParams.get('cursor')).toBe('next');
+    expect(() => assertNewR2Target(found, target)).toThrow(/existing immutable/i);
+  });
+
+  it('rejects contradictory, malformed or ambiguous pagination evidence', async () => {
+    const result = [{ key: versionPrefix + 'audio.opus' }];
+    for (const info of [
+      { is_truncated: false, cursor: 'next' },
+      { per_page: 1 },
+      { cursor: 123 },
+      { cursor: ' ' },
+      null,
+    ]) {
+      await expect(listR2SlotObjects({ ...options, fetchImpl: async () => ({
+        ok: true,
+        json: async () => ({ success: true, result, result_info: info }),
+      }) })).rejects.toThrow();
     }
   });
 
