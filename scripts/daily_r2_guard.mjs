@@ -10,7 +10,8 @@ export async function listR2SlotObjects({ accountId, token, bucket, prefix, fetc
   }
   const url = new URL(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/r2/buckets/${encodeURIComponent(bucket)}/objects`);
   url.searchParams.set('prefix', prefix);
-  url.searchParams.set('per_page', '1000');
+  const pageSize = 1000;
+  url.searchParams.set('per_page', String(pageSize));
   const objects = new Map();
   const cursors = new Set();
   for (let page = 0; page < maxPages; page++) {
@@ -20,9 +21,24 @@ export async function listR2SlotObjects({ accountId, token, bucket, prefix, fetc
     });
     if (!response.ok) throw new Error(`R2 slot list failed (HTTP ${response.status}).`);
     const data = await response.json();
+    // Cloudflare documents result_info/is_truncated as optional. Its official
+    // cursor SDK follows a nonempty result_info.cursor, including when the
+    // is_truncated flag is omitted. Keep stricter fail-closed checks for
+    // malformed types and ambiguous full pages.
+    const info = data?.result_info;
+    const truncated = info?.is_truncated;
+    const cursor = info?.cursor;
     if (data?.success !== true || !Array.isArray(data.result) ||
-        typeof data.result_info?.is_truncated !== 'boolean') {
-      throw new Error('R2 slot list did not confirm a complete response.');
+        (data.errors !== undefined && (!Array.isArray(data.errors) || data.errors.length > 0)) ||
+        (info !== undefined && (info === null || typeof info !== 'object' || Array.isArray(info))) ||
+        (truncated !== undefined && typeof truncated !== 'boolean') ||
+        (cursor !== undefined && cursor !== null && typeof cursor !== 'string') ||
+        (typeof cursor === 'string' && cursor !== '' && !cursor.trim()) ||
+        (info?.delimited !== undefined && (!Array.isArray(info.delimited) || info.delimited.length > 0)) ||
+        (info?.per_page !== undefined && (!Number.isInteger(info.per_page) || info.per_page < 1 || info.per_page > pageSize)) ||
+        data.result.length > (info?.per_page ?? pageSize)) {
+      // Log only response shape, never object keys, cursor values or secrets.
+      throw new Error(`R2 slot list did not confirm a complete response (success=${data?.success === true}, resultArray=${Array.isArray(data?.result)}, resultInfoType=${typeof info}, truncatedType=${typeof truncated}, cursorType=${typeof cursor}).`);
     }
     for (const object of data.result) {
       if (typeof object?.key !== 'string' || !object.key.startsWith(prefix) || objects.has(object.key)) {
@@ -30,11 +46,17 @@ export async function listR2SlotObjects({ accountId, token, bucket, prefix, fetc
       }
       objects.set(object.key, object);
     }
-    if (!data.result_info.is_truncated) return objects;
-    const cursor = data.result_info.cursor;
-    if (typeof cursor !== 'string' || !cursor || cursors.has(cursor)) {
-      throw new Error('R2 slot list truncated without a fresh cursor.');
+    if (truncated === false && cursor) {
+      throw new Error('R2 slot list returned a cursor with is_truncated=false; absence unverified.');
     }
+    if (!cursor) {
+      if (truncated === true) throw new Error('R2 slot list truncated without a fresh cursor.');
+      if (truncated === undefined && data.result.length >= (info?.per_page ?? pageSize)) {
+        throw new Error('R2 slot list returned a full page without pagination evidence; absence unverified.');
+      }
+      return objects;
+    }
+    if (cursors.has(cursor)) throw new Error('R2 slot list truncated without a fresh cursor.');
     cursors.add(cursor);
     url.searchParams.set('cursor', cursor);
   }

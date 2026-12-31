@@ -182,7 +182,7 @@ function parseArgs(argv) {
   if (opts.generatedBy === 'daily-cron' && !opts.candidateSlots) {
     throw new Error('Daily cron requires exact --candidate-slots from the admin API.');
   }
-  if (opts.generatedBy === 'daily-cron' && !opts.dryRun && !opts.skipR2) {
+  if (opts.generatedBy === 'daily-cron' && !opts.skipR2) {
     if (!opts.checkRemoteR2) throw new Error('Daily cron requires --check-remote-r2.');
     opts.candidateSlots = validateCandidateSlots(opts.candidateSlots, { requirePointerETag: true });
   }
@@ -556,7 +556,7 @@ async function copyArchiveEnvironment(opts, helpers) {
 }
 
 async function checkDailyR2Target(job, opts, helpers, { beforePromotion = false } = {}) {
-  if (opts.generatedBy !== 'daily-cron' || opts.skipR2 || opts.dryRun) return;
+  if (opts.generatedBy !== 'daily-cron' || opts.skipR2) return;
   const latestKey = helpers.narrationLatestKey(opts.env, job.artworkId, job.locale, job.mode, job.contentHash);
   const versionPrefix = helpers.narrationAudioKey(opts.env, job.artworkId, job.locale, job.mode,
     job.contentHash, job.voiceConfigHash).replace(/audio\.opus$/, '');
@@ -941,6 +941,12 @@ async function main() {
   console.log(`Estimated total input chars: ${totalInputChars}`);
 
   if (opts.dryRun) {
+    if (opts.generatedBy === 'daily-cron' && !opts.skipR2) {
+      // Exercise the same read-only preflight as the live cron. This branch
+      // returns before provider preflight, synthesis, or uploading any files.
+      for (const job of limitedJobs) await checkDailyR2Target(job, opts, helpers);
+      console.log(`Dry-run R2 slot guard passed for ${limitedJobs.length} selected job(s).`);
+    }
     console.log('\nFirst 15 priority jobs (dry-run):');
     for (const j of limitedJobs.slice(0, 15)) {
       console.log(
