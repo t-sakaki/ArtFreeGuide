@@ -1,3 +1,4 @@
+import { turnerArtworkImage } from '@/lib/turnerExhibition';
 import { NextResponse } from 'next/server';
 import { resolveArtworkImage } from '@/lib/artworkImage';
 import { createServiceClient } from '@/lib/supabase';
@@ -79,6 +80,9 @@ export async function POST(req: Request) {
     if (!title) {
       return NextResponse.json({ url: null, source: null });
     }
+
+    const pinnedTurner = turnerArtworkImage(title, artist, typeof width === 'number' ? width : undefined);
+    if (pinnedTurner) return NextResponse.json({ url: pinnedTurner, source: 'curated' });
 
     const cached = await readCatalogImage(title, artist);
     if (cached?.found && cached.url) {

@@ -10,6 +10,7 @@
 
 import { Locale } from './i18n';
 import { OLYMPIA_HOTSPOTS } from './olympiaHotspots';
+import { TURNER_EXHIBITION_HOTSPOTS } from './turnerHotspots';
 
 /** Wording of one point in a language other than Japanese. */
 interface HotspotText {
@@ -46,6 +47,7 @@ export interface HotspotSet {
 }
 
 export const HOTSPOT_SETS: HotspotSet[] = [
+  ...TURNER_EXHIBITION_HOTSPOTS,
   {
     title: '富嶽三十六景 神奈川沖浪裏',
     artist: '葛飾北斎',

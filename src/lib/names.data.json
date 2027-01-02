@@ -349,6 +349,13 @@
       "fr": "Henri de Toulouse-Lautrec",
       "zh": "亨利·德·图卢兹-洛特雷克",
       "es": "Henri de Toulouse-Lautrec"
+    },
+    {
+      "ja": "クロード・ロラン",
+      "en": "Claude Lorrain",
+      "fr": "Claude Lorrain",
+      "zh": "克洛德·洛兰",
+      "es": "Claudio de Lorena"
     }
   ],
   "artworks": [
@@ -981,6 +988,48 @@
       "fr": "Au Moulin-Rouge",
       "zh": "在红磨坊",
       "es": "En el Moulin Rouge"
+    },
+    {
+      "ja": "月光、ミルバンクでの習作",
+      "en": "Moonlight, a Study at Millbank",
+      "fr": "Clair de lune, étude à Millbank",
+      "zh": "月光，米尔班克习作",
+      "es": "Luz de luna, estudio en Millbank"
+    },
+    {
+      "ja": "コニストン山脈の朝、カンバーランド",
+      "en": "Morning amongst the Coniston Fells, Cumberland",
+      "fr": "Matin dans les montagnes de Coniston, Cumberland",
+      "zh": "坎伯兰科尼斯顿山区的早晨",
+      "es": "Mañana entre las montañas de Coniston, Cumberland"
+    },
+    {
+      "ja": "ヴェネツィア――サンタ・マリア・デッラ・サルーテ聖堂",
+      "en": "Venice – Maria della Salute",
+      "fr": "Venise – Maria della Salute",
+      "zh": "威尼斯——安康圣母圣殿",
+      "es": "Venecia – Maria della Salute"
+    },
+    {
+      "ja": "荒海と難破船",
+      "en": "Rough Sea with Wreckage",
+      "fr": "Mer agitée avec épave",
+      "zh": "狂涛与沉船残骸",
+      "es": "Mar agitado con restos de naufragio"
+    },
+    {
+      "ja": "シバの女王の乗船",
+      "en": "Seaport with the Embarkation of the Queen of Sheba",
+      "fr": "Port avec l’embarquement de la reine de Saba",
+      "zh": "示巴女王登船的海港",
+      "es": "Puerto con el embarque de la reina de Saba"
+    },
+    {
+      "ja": "イサクとリベカの結婚のある風景（粉ひき場）",
+      "en": "Landscape with the Marriage of Isaac and Rebekah",
+      "fr": "Paysage avec le mariage d’Isaac et Rébecca",
+      "zh": "以撒与利百加婚礼的风景",
+      "es": "Paisaje con la boda de Isaac y Rebeca"
     }
   ],
   "aliases": [

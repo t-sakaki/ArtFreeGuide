@@ -35,6 +35,7 @@ import {
   normalizeMusicSpec,
   specFromLegacyMood,
 } from '@/lib/ambient';
+import { findTurnerArtwork, turnerArtworkSource, TURNER_EXHIBITION_SOURCE, TURNER_BEQUEST_SOURCE } from '@/lib/turnerExhibition';
 import { PLAYLISTS, Playlist, localizePlaylist, mergePlaylists } from '@/lib/playlists';
 import { getWorkNavigationState } from '@/lib/workNavigation';
 import { looksLikeModelScaffolding, sanitizeGuideText } from '@/lib/guideText';
@@ -460,7 +461,8 @@ export default function HomeClient({
   const shownArtwork = localizeName(canonicalArtwork, locale);
   const shownArtist = localizeName(canonicalArtist, locale);
   // Permalink segment, when this work has one — also the key for its theme song.
-  const themeSongSlug = artworkSlug(canonicalArtwork);
+  const turnerArtwork = findTurnerArtwork(canonicalArtwork, canonicalArtist);
+  const themeSongSlug = turnerArtwork ? null : artworkSlug(canonicalArtwork);
 
   // Personalized Explanation Modes
   const [responseShort, setResponseShort] = useState('');
@@ -3957,6 +3959,14 @@ export default function HomeClient({
               )}
             </div>
 
+            {turnerArtwork && (
+              <div className="text-[10px] text-slate-400 flex flex-wrap gap-2">
+                <a href={turnerArtwork.collectionUrl} target="_blank" rel="noreferrer">{turnerArtwork.catalogueNumber ? "Tate" : "National Gallery"} {turnerArtwork.museumId}</a>
+                <a href={turnerArtworkSource(turnerArtwork)} target="_blank" rel="noreferrer">{turnerArtwork.credit}</a>
+                {turnerArtwork.catalogueNumber && <a href={TURNER_EXHIBITION_SOURCE} target="_blank" rel="noreferrer">東京展 出品リスト {turnerArtwork.catalogueNumber}</a>}
+                <a href={TURNER_BEQUEST_SOURCE} target="_blank" rel="noreferrer">Turner Bequest</a>
+              </div>
+            )}
             {/* MiniMax Week: per-artwork theme song, written from this guide */}
             {responseShort && themeSongSlug && song.phase !== 'unavailable' && (
               <div className="pb-1 space-y-1.5">

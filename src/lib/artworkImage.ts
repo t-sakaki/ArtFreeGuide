@@ -1,3 +1,4 @@
+import { turnerArtworkImage } from './turnerExhibition';
 /**
  * Finding the picture of an artwork.
  *
@@ -13,7 +14,7 @@
 import { NAMES, catalogueTitle } from './names';
 
 /** Where the picture came from, kept for logs and for judging trust. */
-export type ImageSource = 'catalog' | 'wikidata' | 'commons-category' | 'commons-search';
+export type ImageSource = 'catalog' | 'wikidata' | 'commons-category' | 'commons-search' | 'curated';
 
 export interface ResolvedImage {
   url: string;
@@ -406,6 +407,8 @@ export async function resolveArtworkImage(input: ResolveInput): Promise<Resolved
   if (!title) return null;
 
   const width = Math.max(MIN_WIDTH, Math.round(input.width ?? THUMB_WIDTH));
+  const pinnedTurner = turnerArtworkImage(title, artist, width);
+  if (pinnedTurner) return { url: pinnedTurner, source: 'curated' };
   const titleEn = await latinName(title);
   const artistEn = await latinName(artist);
 

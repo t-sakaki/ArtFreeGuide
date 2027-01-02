@@ -1,3 +1,4 @@
+import { turnerGuide } from '../../../lib/turnerExhibition';
 import { NextResponse } from 'next/server';
 import { getCachedSetting, SETTINGS_KEYS } from '@/lib/appSettings';
 import { getGuideStore } from '@/lib/guideStore';
@@ -218,6 +219,17 @@ export async function POST(req: Request) {
         console.warn('Guide cache read failed:', error);
         cacheStatus = 'miss-error';
       }
+    }
+
+    const turner = refresh !== true ? turnerGuide(title, artistName, locale) : null;
+    if (turner) {
+      if (store) {
+        try { await store.put(title, artistName, turner, locale); }
+        catch (error) { console.warn('Turner guide cache write failed:', error); }
+      }
+      const graphConnections = await graphConnectionsPromise;
+      return NextResponse.json({ text: turner, cached: false, store: store?.name ?? null,
+        ...(graphConnections.length ? { graphConnections } : {}) });
     }
 
     // Modify the first user message to prepend the curator system prompt
