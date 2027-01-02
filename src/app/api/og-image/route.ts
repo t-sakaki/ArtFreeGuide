@@ -1,3 +1,4 @@
+import { turnerArtworkImage } from '@/lib/turnerExhibition';
 import { resolveArtworkImage } from '@/lib/artworkImage';
 import { createServiceClient } from '@/lib/supabase';
 
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
   if (!title) return fallback(req);
 
   try {
-    const cached = await catalogImage(title, artist);
+    const cached = turnerArtworkImage(title, artist, WIDTH) ?? await catalogImage(title, artist);
     const resolved =
       cached ?? (await resolveArtworkImage({ title, artist, width: WIDTH }))?.url ?? null;
     if (!resolved) return fallback(req);
