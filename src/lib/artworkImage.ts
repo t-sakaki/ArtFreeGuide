@@ -11,9 +11,10 @@
  */
 
 import { NAMES, catalogueTitle } from './names';
+import { curatedLambImageUrl } from './curatedLambArtworks';
 
 /** Where the picture came from, kept for logs and for judging trust. */
-export type ImageSource = 'catalog' | 'wikidata' | 'commons-category' | 'commons-search';
+export type ImageSource = 'catalog' | 'wikidata' | 'commons-category' | 'commons-search' | 'curated';
 
 export interface ResolvedImage {
   url: string;
@@ -406,6 +407,9 @@ export async function resolveArtworkImage(input: ResolveInput): Promise<Resolved
   if (!title) return null;
 
   const width = Math.max(MIN_WIDTH, Math.round(input.width ?? THUMB_WIDTH));
+  const pinned = curatedLambImageUrl(title, artist, width);
+  if (pinned) return { url: pinned, source: 'curated' };
+
   const titleEn = await latinName(title);
   const artistEn = await latinName(artist);
 

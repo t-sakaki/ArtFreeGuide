@@ -729,6 +729,40 @@ export const PLAYLISTS: Playlist[] = [
       },
     },
   },
+  {
+    id: 'renaissance-lamb',
+    title: 'ルネサンスの子羊',
+    subtitle: '聖家族から祭壇画へ、キリストの象徴を読み解く4作品',
+    emoji: '🐑',
+    items: [
+      { title: '聖アンナと聖母子', artist: 'レオナルド・ダ・ヴィンチ', cue: '祖母、母、幼子、そして子羊を結ぶまなざしから' },
+      { title: '子羊のいる聖家族', artist: 'ラファエロ・サンティ', cue: '小さな聖家族の画面に込められた愛と予兆へ' },
+      { title: '神秘の子羊の礼拝', artist: 'フーベルトとヤン・ファン・エイク', cue: '北方ルネサンスの祭壇画、子羊を中心とする壮大な光景へ' },
+      { title: '洗礼者聖ヨハネ（パガニョッティ三連祭壇画左翼）', artist: 'ハンス・メムリンク', cue: '子羊を手にした聖人が指し示す意味をたどります' },
+    ],
+    i18n: {
+      en: {
+        title: 'The lamb in Renaissance art',
+        subtitle: 'Four paintings, from the Holy Family to the altarpiece',
+        cues: ['A grandmother, mother and child drawn towards the lamb', 'Tenderness and foreshadowing in a small Holy Family', 'The lamb at the centre of a Northern Renaissance altarpiece', 'The saint points towards the lamb he holds'],
+      },
+      fr: {
+        title: 'L’agneau dans l’art de la Renaissance',
+        subtitle: 'Quatre œuvres, de la Sainte Famille au retable',
+        cues: ['Trois générations réunies autour de l’agneau', 'Tendresse et présage dans une petite Sainte Famille', 'L’agneau au cœur d’un retable de la Renaissance du Nord', 'Le saint désigne l’agneau qu’il tient'],
+      },
+      zh: {
+        title: '文艺复兴艺术中的羔羊',
+        subtitle: '从圣家族到祭坛画，四幅作品中的基督象征',
+        cues: ['祖母、母亲与孩子的目光汇聚于羔羊', '小幅圣家族画作中的温情与预示', '北方文艺复兴祭坛画中心的羔羊', '圣人指向手中的羔羊'],
+      },
+      es: {
+        title: 'El cordero en el arte del Renacimiento',
+        subtitle: 'Cuatro cuadros, de la Sagrada Familia al retablo',
+        cues: ['Tres generaciones unidas en torno al cordero', 'Ternura y presagio en una pequeña Sagrada Familia', 'El cordero en el centro de un retablo del Renacimiento del norte', 'El santo señala el cordero que sostiene'],
+      },
+    },
+  },
 ];
 
 /** A tour with its wording, titles and artists in the visitor's language. */

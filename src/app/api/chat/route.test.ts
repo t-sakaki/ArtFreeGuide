@@ -57,6 +57,23 @@ describe('guide JSON regeneration', () => {
     expect(generateResponse).toHaveBeenCalledTimes(1);
   });
 
+  it('serves a sourced Japanese lamb guide on a cold cache without calling the model', async () => {
+    const response = await POST(new Request('http://localhost/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: '聖アンナと聖母子',
+        artist: 'レオナルド・ダ・ヴィンチ',
+        locale: 'ja',
+        messages: [{ role: 'user', content: '聖アンナと聖母子' }],
+      }),
+    }));
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(JSON.parse(data.text).standard).toContain('子羊');
+    expect(generateResponse).not.toHaveBeenCalled();
+    expect(put).toHaveBeenCalledExactlyOnceWith('聖アンナと聖母子', 'レオナルド・ダ・ヴィンチ', data.text, 'ja');
+  });
+
   it('does not call the model on a cache hit', async () => {
     get.mockResolvedValue({ payload: guide });
     expect((await POST(request())).status).toBe(200);

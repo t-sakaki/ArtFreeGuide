@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { resolveArtworkImage } from '@/lib/artworkImage';
 import { createServiceClient } from '@/lib/supabase';
 import { catalogueTitle } from '@/lib/names';
+import { curatedLambImageUrl, findCuratedLambArtwork } from '@/lib/curatedLambArtworks';
 
 /**
  * The picture for one artwork, resolved once and then remembered.
@@ -78,6 +79,20 @@ export async function POST(req: Request) {
 
     if (!title) {
       return NextResponse.json({ url: null, source: null });
+    }
+
+    // The selected reproduction identifies a specific museum version. Prefer
+    // it over old, ambiguous Commons search results for these four works.
+    const curated = findCuratedLambArtwork(title, artist);
+    const pinned = curatedLambImageUrl(title, artist, typeof width === 'number' ? width : undefined);
+    if (curated && pinned) {
+      if (create !== false && typeof width !== 'number') {
+        const existing = await readCatalogImage(curated.title, curated.artist);
+        if (existing?.url !== pinned) {
+          await writeCatalogImage(curated.title, curated.artist, pinned, existing !== null);
+        }
+      }
+      return NextResponse.json({ url: pinned, source: 'curated' });
     }
 
     const cached = await readCatalogImage(title, artist);

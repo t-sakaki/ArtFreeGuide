@@ -59,6 +59,7 @@ import {
   resolveSpeedForTtsEngine,
 } from '@/lib/ttsSpeed';
 import { canonicalName, localizeName } from '@/lib/names';
+import { curatedLambImageSource, findCuratedLambArtwork } from '@/lib/curatedLambArtworks';
 import { artworkPath } from '@/lib/site';
 import type { DailyArtwork } from '@/lib/dailyArtwork';
 import { fetchArtworkImage } from '@/lib/artworkThumbnail';
@@ -460,7 +461,10 @@ export default function HomeClient({
   const shownArtwork = localizeName(canonicalArtwork, locale);
   const shownArtist = localizeName(canonicalArtist, locale);
   // Permalink segment, when this work has one — also the key for its theme song.
-  const themeSongSlug = artworkSlug(canonicalArtwork);
+  const curatedLambArtwork = findCuratedLambArtwork(canonicalArtwork, canonicalArtist);
+  // The new artwork guides do not request a generated theme song. Do not
+  // automatically submit paid music generation for these four new slugs.
+  const themeSongSlug = curatedLambArtwork ? null : artworkSlug(canonicalArtwork);
 
   // Personalized Explanation Modes
   const [responseShort, setResponseShort] = useState('');
@@ -3956,6 +3960,37 @@ export default function HomeClient({
                 </div>
               )}
             </div>
+
+            {curatedLambArtwork && (
+              <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
+                <a
+                  href={curatedLambArtwork.collectionUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {locale === 'ja' ? '作品資料' : 'Artwork record'}
+                </a>
+                {' · '}
+                <a
+                  href={curatedLambImageSource(curatedLambArtwork)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {curatedLambArtwork.credit}
+                </a>
+                {' · '}
+                <a
+                  href={curatedLambArtwork.licenseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {curatedLambArtwork.license}
+                </a>
+              </p>
+            )}
 
             {/* MiniMax Week: per-artwork theme song, written from this guide */}
             {responseShort && themeSongSlug && song.phase !== 'unavailable' && (
