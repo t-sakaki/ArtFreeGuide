@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCachedSetting, SETTINGS_KEYS } from '@/lib/appSettings';
 import { getGuideStore } from '@/lib/guideStore';
+import { curatedLambGuide } from '../../../lib/curatedLambArtworks';
 import { DEFAULT_LOCALE, Locale, outputLanguageInstruction, isLocale } from '@/lib/i18n';
 import { getLLMProvider, Message } from '@/lib/llm';
 import { logChatRequest } from '@/lib/llm/logger';
@@ -218,6 +219,27 @@ export async function POST(req: Request) {
         console.warn('Guide cache read failed:', error);
         cacheStatus = 'miss-error';
       }
+    }
+
+    // These Japanese starting guides were written against identified museum
+    // records. Use the normal archive route on a miss, preserving approved
+    // cached edits above and the existing regenerate / other-locale behavior.
+    const curated = refresh !== true ? curatedLambGuide(title, artistName, locale) : null;
+    if (curated) {
+      if (store) {
+        try {
+          await store.put(title, artistName, curated, locale);
+        } catch (error) {
+          console.warn('Curated guide cache write failed:', error);
+        }
+      }
+      const graphConnections = await graphConnectionsPromise;
+      return NextResponse.json({
+        text: curated,
+        cached: false,
+        store: store?.name ?? null,
+        ...(graphConnections.length > 0 ? { graphConnections } : {}),
+      });
     }
 
     // Modify the first user message to prepend the curator system prompt

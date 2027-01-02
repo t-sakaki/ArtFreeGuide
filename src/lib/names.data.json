@@ -349,6 +349,20 @@
       "fr": "Henri de Toulouse-Lautrec",
       "zh": "亨利·德·图卢兹-洛特雷克",
       "es": "Henri de Toulouse-Lautrec"
+    },
+    {
+      "ja": "フーベルトとヤン・ファン・エイク",
+      "en": "Hubert and Jan van Eyck",
+      "fr": "Hubert et Jan van Eyck",
+      "zh": "胡贝特与扬·凡·艾克",
+      "es": "Hubert y Jan van Eyck"
+    },
+    {
+      "ja": "ハンス・メムリンク",
+      "en": "Hans Memling",
+      "fr": "Hans Memling",
+      "zh": "汉斯·梅姆林",
+      "es": "Hans Memling"
     }
   ],
   "artworks": [
@@ -981,6 +995,34 @@
       "fr": "Au Moulin-Rouge",
       "zh": "在红磨坊",
       "es": "En el Moulin Rouge"
+    },
+    {
+      "ja": "聖アンナと聖母子",
+      "en": "The Virgin and Child with Saint Anne",
+      "fr": "La Vierge, l’Enfant Jésus et sainte Anne",
+      "zh": "圣安娜与圣母子",
+      "es": "La Virgen, el Niño Jesús y santa Ana"
+    },
+    {
+      "ja": "子羊のいる聖家族",
+      "en": "The Holy Family with a Lamb",
+      "fr": "La Sainte Famille avec un agneau",
+      "zh": "有羔羊的圣家族",
+      "es": "La Sagrada Familia con un cordero"
+    },
+    {
+      "ja": "神秘の子羊の礼拝",
+      "en": "The Adoration of the Mystic Lamb",
+      "fr": "L’Adoration de l’Agneau mystique",
+      "zh": "神秘羔羊的礼拜",
+      "es": "La adoración del Cordero místico"
+    },
+    {
+      "ja": "洗礼者聖ヨハネ（パガニョッティ三連祭壇画左翼）",
+      "en": "Saint John the Baptist (Pagagnotti Triptych)",
+      "fr": "Saint Jean-Baptiste (triptyque Pagagnotti)",
+      "zh": "施洗者圣约翰（帕加尼奥蒂三联祭坛画左翼）",
+      "es": "San Juan Bautista (tríptico Pagagnotti)"
     }
   ],
   "aliases": [

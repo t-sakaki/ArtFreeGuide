@@ -1,4 +1,5 @@
 import { resolveArtworkImage } from '@/lib/artworkImage';
+import { curatedLambImageUrl } from '@/lib/curatedLambArtworks';
 import { createServiceClient } from '@/lib/supabase';
 
 /**
@@ -44,9 +45,10 @@ export async function GET(req: Request) {
   if (!title) return fallback(req);
 
   try {
-    const cached = await catalogImage(title, artist);
+    const pinned = curatedLambImageUrl(title, artist, WIDTH);
+    const cached = pinned ? null : await catalogImage(title, artist);
     const resolved =
-      cached ?? (await resolveArtworkImage({ title, artist, width: WIDTH }))?.url ?? null;
+      pinned ?? cached ?? (await resolveArtworkImage({ title, artist, width: WIDTH }))?.url ?? null;
     if (!resolved) return fallback(req);
 
     const image = await fetch(atShareWidth(resolved), {
